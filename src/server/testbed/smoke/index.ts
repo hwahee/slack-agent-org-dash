@@ -73,6 +73,8 @@ export interface SmokeContext extends SmokeSession {
   /** Deep equality. */
   equal(actual: unknown, expected: unknown, message?: string): void;
   ok(condition: unknown, message?: string): void;
+  /** A line shown with the result, e.g. a step skipped because the data plane is not reachable from here. */
+  note(text: string): void;
 }
 
 export interface SmokeDefinition {

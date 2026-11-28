@@ -4,9 +4,17 @@
 Every chunk received is sent back as it is, one chunk at a time per
 connection; a chunk over `maxChunkBytes` closes the connection. Faults
 `delay`, `disconnect` and `corrupt` (XOR 0xFF) are decided per chunk.
-Replica `rN` listens on `port + N` (`port: 0` → every replica on a random
-port). The bind and public hosts come from `PY_ECHO_BIND_HOST` (default
-`127.0.0.1`) and `PY_ECHO_PUBLIC_HOST` (default `localhost`).
+
+The same file runs as `py-echo` over stdio and as `py-echo-remote` under the
+worker runner (docs/spec.md §11 M22): event kinds start with the core id and
+the environment variables with its prefix (`PY_ECHO_*`, `PY_ECHO_REMOTE_*`).
+
+- stdio: replica `rN` listens on `port + N` (`port: 0` → every replica on a
+  random port); `<PREFIX>_BIND_HOST` (default `127.0.0.1`),
+  `<PREFIX>_PUBLIC_HOST` (default `localhost`).
+- worker: every worker is on its own machine or container, so it listens on
+  `port` as it is; `<PREFIX>_BIND_HOST` (default `0.0.0.0`),
+  `<PREFIX>_PUBLIC_HOST` (default: the host name).
 """
 
 from __future__ import annotations
@@ -14,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import socket
 import sys
 import time
 from dataclasses import dataclass, field
@@ -120,20 +129,34 @@ class EchoCore(Core):
 
     # ── Lifecycle ───────────────────────────────────────────────────────────
 
+    def _env(self, name: str) -> str:
+        """`<PREFIX>_<name>` from the process's environment ('' when unset)."""
+        return self.ctx.env.get(f"{self.ctx.env_prefix}_{name}", "")
+
+    def _kind(self, rest: str) -> str:
+        return f"{self.ctx.core_id}.{rest}"
+
     def default_config(self, env: dict[str, str]) -> dict[str, Any]:
-        port = env.get("PY_ECHO_PORT", "")
-        chunk = env.get("PY_ECHO_MAX_CHUNK_BYTES", "")
+        # Called after `initialize` (the core id is known); `PY_ECHO` before it.
+        ctx = getattr(self, "ctx", None)
+        prefix = ctx.env_prefix if ctx is not None and ctx.core_id else "PY_ECHO"
+        port = env.get(f"{prefix}_PORT", "")
+        chunk = env.get(f"{prefix}_MAX_CHUNK_BYTES", "")
         return {
             "port": int(port) if port else DEFAULT_PORT,
             "maxChunkBytes": int(chunk) if chunk else 65536,
         }
 
     def _listen_port(self, port: int) -> int:
-        return 0 if port == 0 else port + self.ctx.replica_index
+        """stdio replicas share a machine (`port + index`); workers do not."""
+        if port == 0 or self.ctx.transport == "worker":
+            return port
+        return port + self.ctx.replica_index
 
     async def start(self) -> None:
         port = self.ctx.config["port"]
-        host = self.ctx.env.get("PY_ECHO_BIND_HOST") or "127.0.0.1"
+        default_bind = "0.0.0.0" if self.ctx.transport == "worker" else "127.0.0.1"
+        host = self._env("BIND_HOST") or default_bind
         loop = asyncio.get_running_loop()
         self.server = await loop.create_server(lambda: _Protocol(self), host, self._listen_port(port))
         self.started_port = port
@@ -161,7 +184,8 @@ class EchoCore(Core):
 
     def status(self) -> dict[str, Any]:
         port = self.bound_port if self.bound_port is not None else self._listen_port(self.ctx.config.get("port", DEFAULT_PORT))
-        host = self.ctx.env.get("PY_ECHO_PUBLIC_HOST") or "localhost"
+        default_host = socket.gethostname() if self.ctx.transport == "worker" else "localhost"
+        host = self._env("PUBLIC_HOST") or default_host
         return {
             "endpoints": [{"name": "echo", "protocol": "tcp", "url": f"tcp://{host}:{port}"}],
             "counters": dict(self.counters),
@@ -176,7 +200,7 @@ class EchoCore(Core):
         for conn in connections:
             self._write(conn, data)
         self.ctx.emit(
-            "py-echo.broadcast.sent",
+            self._kind("broadcast.sent"),
             f"broadcast {len(data)}B to {len(connections)} conns",
             {"bytes": len(data), "connections": len(connections)},
             actor=actor,
@@ -199,7 +223,7 @@ class EchoCore(Core):
         self.counters["connectionsTotal"] += 1
         self.last_connection_at = _utc_now()
         self.ctx.emit(
-            "py-echo.connection.opened",
+            self._kind("connection.opened"),
             f"conn {conn.id} opened from {remote}",
             {"connId": conn.id, "remote": remote},
             correlation_id=conn.id,
@@ -249,7 +273,7 @@ class EchoCore(Core):
             payload["faultId"] = fault_id
         suffix = "" if fault_id is None else f" [fault {fault_id}]"
         self.ctx.emit(
-            "py-echo.data.echoed",
+            self._kind("data.echoed"),
             f"{conn.id} echoed {len(out)}B in {latency_ms}ms{suffix}",
             payload,
             correlation_id=conn.id,
@@ -271,7 +295,7 @@ class EchoCore(Core):
         self.counters["connectionsOpen"] = max(0, self.counters["connectionsOpen"] - 1)
         duration_ms = round((time.monotonic() - conn.opened_at) * 1000)
         self.ctx.emit(
-            "py-echo.connection.closed",
+            self._kind("connection.closed"),
             f"conn {conn.id} closed ({reason}) after {_seconds(duration_ms)}, in {conn.bytes_in}B out {conn.bytes_out}B",
             {
                 "connId": conn.id,

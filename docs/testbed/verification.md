@@ -35,6 +35,7 @@
   - `bun run test:python`: 어댑터와 py-echo의 Python 단위 시험(`examples/python-core/tests/`, `unittest`).
   - `bun test` 중 Python이 필요한 것(언어 간 재현성, py-echo 통합)은 `examples/python-core/python.ts`의 `describePython`으로 묶습니다. `python3`(3.11 이상)이 없으면 이유를 출력하고 건너뜁니다.
   - `TESTBED_REQUIRE_PYTHON=1`이면 건너뛰지 않고 실패합니다. CI는 이 값으로 `bun test`를 돌립니다.
+  - 원격 워커: `bun run test:python`이 WebSocket 클라이언트와 워커 실행기(재접속 간격, 닫기 코드)를, `examples/python-core/worker.integration.test.ts`가 서버에 워커 실행기 둘을 붙여 echo·끊김·다시 붙음·서버 종료(4410, 종료 코드 0)와 stdio·워커의 결함 순서가 같은지를 봅니다.
 
 ## 4. MCP 스모크 — `bun run testbed:smoke`
 
@@ -94,6 +95,7 @@ export default defineSmoke({
 | `t.expectCheck(filter, expect)`                   | `check` 후 `pass`가 아니면 실패(일치한 이벤트 줄을 실패 메시지에 담음)                                                  |
 | `t.waitFor(filter, count?, timeoutMs?)`           | `wait_for` 후 `timedOut`이면 실패. `after` 없이 부르면 부른 뒤의 이벤트만 셈                                            |
 | `t.equal(a, b, message?)`, `t.ok(cond, message?)` | 단언(`equal`은 깊은 비교)                                                                                               |
+| `t.note(text)`                                    | 결과 줄에 붙는 메모. 시험하는 쪽에서 할 수 없어 건너뛴 단계와 그 이유(예: 데이터면이 compose 네트워크 안에만 있음)      |
 
 - 시나리오 파일은 `bun test` 대상이 아니고(`*.smoke.ts`), `knip.json`의 `entry`에 들어 있습니다(동적으로 불러오므로).
 - 데이터면 동작이 이벤트를 남긴 뒤 응답하는 경우(예: 샘플 코어의 echo·close)에는 응답을 받은 뒤 바로 `t.expectCheck`로 셀 수 있습니다. 그렇지 않으면 커서(`after`)를 잡아 두고 `t.waitFor`로 기다립니다.
@@ -114,6 +116,7 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
 ### 4.5 CI
 
 - `ci.yml`의 `ci` job: `actions/setup-python`(3.11) → `bun run test:python` → `TESTBED_REQUIRE_PYTHON=1 bun test` → `bun run testbed:smoke` → 예제 코어를 켠 스모크(`TESTBED_EXAMPLE_CORES=py-echo PY_ECHO_REPLICAS=2 bun run testbed:smoke`).
+- `compose` job(매 push): `examples/python-core/compose.yaml`로 테스트베드와 Python 워커 둘을 띄우고(임의 토큰을 `.env`에), 밖에서 `bun run testbed:smoke --url http://localhost:40000`을 돌린 뒤 `down`합니다. 이미지 push job과 따로입니다.
 - 이미지 job(`main` push만): 이미지를 빌드하고(`load`), 컨테이너를 띄워(`-p 40000-40009:40000-40009`) `bun run testbed:smoke --url http://localhost:40000`이 통과해야 GHCR에 push합니다. 테스트베드 레포는 `IMAGE`와 포트 블록만 바꿉니다.
 
 ## 5. UI 자동화 — `bun run test:ui`

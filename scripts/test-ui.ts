@@ -58,11 +58,15 @@ async function start(
 }
 
 const testbed = await start(undefined, { setup: true });
-// The test layout (`e2e/fixtures/alt-layout`) with the sample core.
+// The common runtime's own instances (docs/testbed/verification.md §5).
 const alt = await startVariant({ FIXTURE_LAYOUT: 'alt', FIXTURE_CORES: 'sample' });
-// The observer core only (no data plane, values that change without events), default layout.
 const observer = await startVariant({
   FIXTURE_LAYOUT: 'default',
+  FIXTURE_CORES: 'observer',
+  OBSERVER_TICK_MS: '300',
+});
+const observerAlt = await startVariant({
+  FIXTURE_LAYOUT: 'alt',
   FIXTURE_CORES: 'observer',
   OBSERVER_TICK_MS: '300',
 });
@@ -72,18 +76,23 @@ const python =
     ? await start({ TESTBED_EXAMPLE_CORES: 'py-echo', PY_ECHO_REPLICAS: '2' })
     : undefined;
 
-const child = Bun.spawn(['bunx', 'playwright', 'test', ...Bun.argv.slice(2)], {
-  env: {
-    ...process.env,
-    TESTBED_UI_URL: testbed.url,
-    TESTBED_UI_ALT_URL: alt.url,
-    TESTBED_UI_OBSERVER_URL: observer.url,
-    ...(python === undefined ? {} : { TESTBED_UI_PY_URL: python.url }),
-    ...(missing === undefined ? {} : { TESTBED_UI_PYTHON_MISSING: missing }),
+// An empty project (e2e/scenes/ before a testbed writes scenes) is not a failure.
+const child = Bun.spawn(
+  ['bunx', 'playwright', 'test', '--pass-with-no-tests', ...Bun.argv.slice(2)],
+  {
+    env: {
+      ...process.env,
+      TESTBED_UI_URL: testbed.url,
+      TESTBED_UI_ALT_URL: alt.url,
+      TESTBED_UI_OBSERVER_URL: observer.url,
+      TESTBED_UI_OBSERVER_ALT_URL: observerAlt.url,
+      ...(python === undefined ? {} : { TESTBED_UI_PY_URL: python.url }),
+      ...(missing === undefined ? {} : { TESTBED_UI_PYTHON_MISSING: missing }),
+    },
+    stdout: 'inherit',
+    stderr: 'inherit',
   },
-  stdout: 'inherit',
-  stderr: 'inherit',
-});
+);
 const code = await child.exited;
 for (const instance of running) await instance.stop();
 process.exit(code);

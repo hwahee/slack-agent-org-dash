@@ -144,25 +144,69 @@ test('picks a preset color', async ({ page }) => {
 
 ## Playwright 예시
 
-테스트베드의 UI 시험은 `e2e/*.e2e.ts`에 있고 `bun run test:ui`로 돌립니다([testbed/verification.md](testbed/verification.md) §5).
+테스트베드의 UI 시험은 `e2e/` 아래에 있고 `bun run test:ui`로 돌립니다(위치·소유·프로젝트는 [testbed/verification.md](testbed/verification.md) §5).
+시험은 `e2e/support/fixtures.ts`의 `test`를 씁니다. 시험마다 그 프로젝트의 인스턴스로 헬퍼를 맞추고 상태를 되돌리며, 배치 어댑터를 `adapter`로 줍니다.
 
 ```ts
-import { TESTID } from '../src/client/testing/testids';
+import { TESTID } from '../../src/client/testing/testids';
+import { expect, test } from '../support/fixtures';
 
-test('shows the sample core running at /', async ({ page }) => {
-  await page.goto('/');
+test('the status bar shows every core', async ({ page, adapter }) => {
+  await adapter.open(page);
   await expect(page.getByTestId(TESTID.testbed.statusBar.core('sample'))).toHaveAttribute(
     'data-state',
     'running',
   );
 });
 
-test('switches to the contrast skin', async ({ page }) => {
-  await page.goto('/design-system');
-  await page.getByTestId(TESTID.app.designToggle).click();
-  await expect(page.locator('html')).toHaveAttribute('data-design', 'contrast');
+test('a Run started in the runs area shows on the status bar', async ({ page, adapter }) => {
+  await adapter.open(page);
+  const runs = await adapter.reveal(page, { area: 'runs' });
+  await runs.getByTestId(TESTID.testbed.runs.start).click();
+  await expect(page.getByTestId(TESTID.testbed.statusBar.run)).toContainText('Run');
 });
 ```
+
+## 배치 어댑터 (`e2e/layout/`)
+
+대시보드 배치(`src/client/testbed/cores/layout.tsx`)는 테스트베드마다 다를 수 있습니다. 배치에 기대지 않는 시험(계약 시험 등)은
+선택자를 화면 구조에 묶지 않고, **어댑터**에게 "이 기능을 보이게 해 달라"고 한 뒤 돌려받은 영역 안에서만 찾습니다.
+
+```ts
+// e2e/layout/types.ts (공통 런타임)
+export type RevealTarget =
+  | { area: 'connection' }
+  | { area: 'core'; core: string }
+  | { area: 'config'; core: string }
+  | { area: 'faults'; core: string }
+  | { area: 'action'; core: string; action: string }
+  | { area: 'runs' }
+  | { area: 'events' }
+  | { area: 'detail' }
+  | { area: 'agent-timeline' };
+
+export interface LayoutAdapter {
+  id: string; // 배치 모듈의 id(`<html data-layout>`)와 같음
+  open(page: Page): Promise<void>; // `/`를 열고 첫 화면이 준비될 때까지
+  reveal(page: Page, target: RevealTarget): Promise<Locator>; // 보이게 하고 그 영역을 돌려줌
+}
+```
+
+| `area`           | 돌려주는 영역                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `connection`     | 연결 정보(제어면 MCP URL, 코어의 데이터면 주소)                                                   |
+| `core`           | 코어 조작(상태, start/stop/reset, 카운터·`summary`, 복제 표)                                      |
+| `config`         | 그 코어의 설정 편집                                                                               |
+| `faults`         | 그 코어의 결함 규칙(매니페스트에 결함 종류가 있는 코어만)                                         |
+| `action`         | 그 액션의 폼(UI에 노출된 액션만)                                                                  |
+| `runs`           | Run 시작·종료(지난 Run 목록은 배치에 따라 없을 수 있음)                                           |
+| `events`         | 고정 조건이 없는 이벤트 로그(현재 Run, 없으면 전체). 배치는 이런 로그를 어딘가에 하나 둬야 합니다 |
+| `detail`         | 고른 이벤트의 상세                                                                                |
+| `agent-timeline` | 에이전트 타임라인                                                                                 |
+
+- `reveal`은 보기 전환, 탭 전환, 접힌 영역 펴기, 오버레이 열기 등 그 배치에서 필요한 일을 합니다. 좁은 화면에서는 오버레이를 엽니다.
+- 기본 배치용은 `e2e/layout/default-adapter.ts`(공통 런타임), 시험용 배치용은 `e2e/fixtures/alt-layout/adapter.ts`입니다.
+- `e2e/layout/adapter.ts`(테스트베드 소유)가 `main` 인스턴스에 쓰는 어댑터를 내보냅니다. 배치를 바꾼 테스트베드는 이 파일에서 자기 어댑터를 내보내고, 계약 시험 0번(`data-layout`과 `adapter.id`가 같음)이 둘이 어긋난 것을 잡습니다.
 
 ## 새 요소를 추가할 때 체크리스트
 

@@ -13,6 +13,11 @@ if (MAIN === '') {
 let BASE = MAIN;
 let registered: Promise<string[]> | undefined;
 
+/** The instance the helpers talk to now. */
+export function currentInstance(): string {
+  return BASE;
+}
+
 /**
  * Points the helpers (REST, reset, the manifest) at another instance — a test
  * file for a variant server calls it in `beforeEach`. Without it: the main one.
@@ -117,20 +122,36 @@ export async function hasCore(id: string): Promise<boolean> {
 export const NO_SAMPLE_CORE =
   'the sample core is not registered on this instance (a testbed drops it from CORES)';
 
+interface ManifestCore {
+  id: string;
+  faults: string[];
+  actions: { name: string; mutating: boolean; surfaces: string[] }[];
+}
+
+/** The instance's manifest cores (read fresh). */
+export async function manifestCores(): Promise<ManifestCore[]> {
+  return (await api<{ cores: ManifestCore[] }>('GET', '/manifest')).body.cores;
+}
+
 /**
  * Back to a known state: no lease (forced through the local-only path), no
- * open Run, the sample core (when registered) running with no fault rules,
- * no TCP clients.
+ * open Run, every core running with no fault rules and `eventLevel: info`, the
+ * sample core (when registered) at its usual limits, no TCP clients.
  */
 export async function resetTestbed(): Promise<void> {
   for (const socket of open.splice(0)) socket.destroy();
   await fetch(`${BASE}/testbed/internal/release`, { method: 'POST' });
   await api('POST', '/runs/current/end');
+  for (const core of await manifestCores()) {
+    await api('PATCH', `/cores/${core.id}/config`, {
+      body: { eventLevel: 'info', ...(core.faults.length > 0 ? { faults: [] } : {}) },
+    });
+    await api('POST', `/cores/${core.id}/start`);
+  }
   if (!(await hasCore('sample'))) return;
   await api('PATCH', '/cores/sample/config', {
-    body: { faults: [], maxConnections: 100, maxChunkBytes: 65_536, idleTimeoutMs: 0 },
+    body: { maxConnections: 100, maxChunkBytes: 65_536, idleTimeoutMs: 0 },
   });
-  await api('POST', '/cores/sample/start');
 }
 
 /**

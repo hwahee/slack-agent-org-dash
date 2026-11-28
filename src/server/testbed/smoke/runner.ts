@@ -66,7 +66,7 @@ function actionTools(manifest: SmokeManifest): string[] {
   );
 }
 
-async function fetchManifest(target: SmokeTarget): Promise<SmokeManifest> {
+export async function fetchManifest(target: SmokeTarget): Promise<SmokeManifest> {
   let response: { status: number; body: SmokeManifest };
   try {
     response = await restCall<SmokeManifest>(target, 'GET', '/manifest', { actor: 'ci' });

@@ -41,8 +41,8 @@ export function isRetryableError(error: unknown): boolean {
 interface ApiFetchOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
-  /** Appended to the URL; `undefined` values are dropped. */
-  searchParams?: Record<string, string | number | undefined>;
+  /** Appended to the URL; `undefined` values are dropped, an array repeats the key (`?kind=a&kind=b`). */
+  searchParams?: Record<string, string | number | readonly string[] | undefined>;
 }
 
 function reloadOnceForNewVersion(): void {
@@ -55,7 +55,12 @@ function reloadOnceForNewVersion(): void {
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
   const url = new URL(path, window.location.origin);
   for (const [name, value] of Object.entries(options.searchParams ?? {})) {
-    if (value !== undefined) url.searchParams.set(name, String(value));
+    if (value === undefined) continue;
+    if (typeof value === 'string' || typeof value === 'number') {
+      url.searchParams.set(name, String(value));
+    } else {
+      for (const each of value) url.searchParams.append(name, each);
+    }
   }
 
   const response = await fetch(url, {

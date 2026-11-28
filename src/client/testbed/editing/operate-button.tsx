@@ -4,6 +4,8 @@
  * (docs/testbed/dashboard.md §2). `useCanOperate()` alone decides that.
  * `disabled` is separate: the operation does not apply right now (a running
  * core's start), so the button is really disabled whoever holds the lease.
+ * Every such button carries `data-operate` (`unlocked` when the lease does
+ * not stop it), so tests can find all operating controls on a screen.
  */
 import type { ReactNode } from 'react';
 
@@ -34,6 +36,7 @@ export function OperateButton({
     <Button
       {...rest}
       aria-disabled={blocked || undefined}
+      data-operate={lockable ? '' : 'unlocked'}
       disabled={disabled || rest.loading}
       onClick={() => {
         if (!blocked) onClick();

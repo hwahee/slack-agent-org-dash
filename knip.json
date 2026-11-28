@@ -10,8 +10,10 @@
     "src/server/testbed/testing/*/smoke/*.smoke.ts",
     "examples/**/*.ts",
     "src/server/testbed/external/fake-core.ts",
-    "e2e/*.e2e.ts",
-    "e2e/**/*.test.ts"
+    "e2e/**/*.e2e.ts",
+    "e2e/**/*.test.ts",
+    "e2e/fixtures/server.ts",
+    "e2e/fixtures/*/main.tsx"
   ],
   "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "e2e/**/*.ts", "examples/**/*.ts"],
   "ignoreBinaries": ["index.js"]

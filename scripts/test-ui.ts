@@ -26,6 +26,19 @@ import {
 
 const running: LocalTestbed[] = [];
 
+/** A variant server (`e2e/fixtures/server.ts`): another layout or core list. */
+async function startVariant(env: Record<string, string>): Promise<LocalTestbed> {
+  try {
+    const testbed = await startLocalTestbed({ entry: 'e2e/fixtures/server.ts', env });
+    running.push(testbed);
+    return testbed;
+  } catch (error) {
+    console.error(error instanceof StartError ? error.message : String(error));
+    for (const instance of running) await instance.stop();
+    process.exit(2);
+  }
+}
+
 async function start(
   env?: Record<string, string>,
   options: { setup?: boolean } = {},
@@ -45,6 +58,8 @@ async function start(
 }
 
 const testbed = await start(undefined, { setup: true });
+// The test layout (`e2e/fixtures/alt-layout`) with the sample core.
+const alt = await startVariant({ FIXTURE_LAYOUT: 'alt', FIXTURE_CORES: 'sample' });
 const missing = missingPython();
 const python =
   missing === undefined
@@ -55,6 +70,7 @@ const child = Bun.spawn(['bunx', 'playwright', 'test', ...Bun.argv.slice(2)], {
   env: {
     ...process.env,
     TESTBED_UI_URL: testbed.url,
+    TESTBED_UI_ALT_URL: alt.url,
     ...(python === undefined ? {} : { TESTBED_UI_PY_URL: python.url }),
     ...(missing === undefined ? {} : { TESTBED_UI_PYTHON_MISSING: missing }),
   },

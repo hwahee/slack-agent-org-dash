@@ -1,8 +1,10 @@
 /**
  * The event log's filter and the address (docs/testbed/dashboard.md §1):
- * every field lives in the query string, so a link opens the same view.
+ * every field lives in the query string, so a link opens the same view. A
+ * layout can fix some fields (`EventLog fixed`, §4): those win over the screen.
  */
 import {
+  kindMatches,
   matchesFilter,
   type Actor,
   type EventLevel,
@@ -79,12 +81,91 @@ export function filterToParams(filter: LogFilter, params: URLSearchParams): URLS
 }
 
 /**
+ * Conditions a layout fixes on one event log (`<EventLog fixed={…} />`). Each
+ * field's filter input is hidden; `kind` may be several prefixes, and then the
+ * screen's kind input can only narrow within them.
+ */
+export interface FixedLogFilter {
+  core?: string;
+  kind?: string | readonly string[];
+  level?: EventLevel;
+  actor?: Actor;
+  replica?: string;
+  /** `current`, `all` or a Run id (as `LogFilter.run`). */
+  run?: string;
+}
+
+/** What the log filters by: the screen's filter with the fixed conditions applied. */
+export type EffectiveLogFilter = Omit<LogFilter, 'kind'> & {
+  /** One prefix, several (any of them), or `[]`: nothing can match. */
+  kind?: string | readonly string[];
+};
+
+/** The screen fields a fixed condition takes over (their inputs are hidden, the address is not read). */
+export function fixedFields(fixed: FixedLogFilter = {}): Set<keyof LogFilter> {
+  const fields = new Set<keyof LogFilter>();
+  for (const [field, value] of Object.entries(fixed) as [keyof FixedLogFilter, unknown][]) {
+    if (value === undefined) continue;
+    // Several fixed kinds leave the kind input to narrow within them.
+    if (field === 'kind' && Array.isArray(value)) continue;
+    fields.add(field);
+  }
+  return fields;
+}
+
+/** The screen's filter without the fields a fixed condition takes over. */
+export function withoutFixed(filter: LogFilter, fixed: FixedLogFilter = {}): LogFilter {
+  const next: LogFilter = { ...filter };
+  for (const field of fixedFields(fixed)) {
+    if (field === 'run') next.run = 'current';
+    else delete next[field];
+  }
+  return next;
+}
+
+/**
+ * The screen's filter and the fixed conditions together. The same field: the
+ * fixed one wins. Fixed kinds and a screen kind: their intersection — the
+ * screen kind if it is under one of the fixed prefixes, else the fixed
+ * prefixes under it (`[]` when none: nothing matches).
+ */
+export function mergeLogFilter(screen: LogFilter, fixed: FixedLogFilter = {}): EffectiveLogFilter {
+  const { kind: fixedKind, ...rest } = fixed;
+  const merged: EffectiveLogFilter = { ...withoutFixed(screen, fixed) };
+  for (const [field, value] of Object.entries(rest)) {
+    if (value !== undefined) Object.assign(merged, { [field]: value });
+  }
+  if (fixedKind === undefined) return merged;
+  if (typeof fixedKind === 'string') return { ...merged, kind: fixedKind };
+  const typed = screen.kind;
+  if (typed === undefined) return { ...merged, kind: fixedKind };
+  if (kindMatches(typed, fixedKind)) return { ...merged, kind: typed };
+  return { ...merged, kind: fixedKind.filter((prefix) => kindMatches(prefix, typed)) };
+}
+
+/**
+ * The next filter of a log, and the next address when the log keeps its
+ * filter there (`state: 'url'`). A `'local'` log never touches the address.
+ */
+export function nextLogFilter(
+  state: 'url' | 'local',
+  current: LogFilter,
+  patch: Partial<LogFilter>,
+  search: string,
+): { filter: LogFilter; search?: string } {
+  const filter = { ...current, ...patch };
+  if (state === 'local') return { filter };
+  const params = filterToParams(filter, new URLSearchParams(search)).toString();
+  return { filter, search: params === '' ? '' : `?${params}` };
+}
+
+/**
  * The live events the log shows for `filter`: `run=current` is the open Run
  * (everything when none is open), `all` is everything, a Run id that Run.
  */
 export function selectLogEvents(
   events: readonly TestbedEvent[],
-  filter: LogFilter,
+  filter: EffectiveLogFilter,
   openRunId: string | null,
 ): TestbedEvent[] {
   const runId =
@@ -95,7 +176,7 @@ export function selectLogEvents(
         : filter.run;
   const fields = {
     ...(filter.core === undefined ? {} : { core: filter.core }),
-    ...(filter.kind === undefined ? {} : { kind: filter.kind }),
+    ...(filter.kind === undefined ? {} : { kind: [filter.kind].flat() }),
     ...(filter.level === undefined ? {} : { level: filter.level }),
     ...(filter.actor === undefined ? {} : { actor: filter.actor }),
     ...(filter.replica === undefined ? {} : { replica: filter.replica }),

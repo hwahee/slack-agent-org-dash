@@ -348,6 +348,19 @@ describe('events, wait and check', () => {
     expect((await call('GET', '/events/none:1')).status).toBe(404);
   });
 
+  test('GET /events?kind=a&kind=b matches any of the prefixes; one kind works as before', async () => {
+    const { call } = await startTestbed();
+    await call('POST', '/runs', { body: { label: 'kinds' } });
+    const both = await call<{ events: TestbedEvent[] }>(
+      'GET',
+      '/events?kind=testbed.core&kind=testbed.run',
+    );
+    const kinds = new Set(both.body.events.map((event) => event.kind));
+    expect(kinds).toEqual(new Set(['testbed.core.state', 'testbed.run.started']));
+    const one = await call<{ events: TestbedEvent[] }>('GET', '/events?kind=testbed.run');
+    expect(one.body.events.map((event) => event.kind)).toEqual(['testbed.run.started']);
+  });
+
   test('POST /wait returns once the echo happens; with nothing coming it times out with 0', async () => {
     const { call, echoUrl } = await startTestbed();
     const waiting = call<{ events: TestbedEvent[]; timedOut: boolean }>('POST', '/wait', {

@@ -245,7 +245,7 @@ function commonTools(control: ControlService): McpTool[] {
     }),
     tool({
       name: 'query_events',
-      description: `이벤트 조회. 오래된 것부터 한 줄씩(payload 없음), 기본 50건·상한 500건(\`limit\`). 이어 받으려면 \`nextCursor\`를 \`after\`로. \`kind\`는 접두사, \`level\`은 그 수준 이상, \`text\`는 summary 부분 일치, \`runId\`는 Run id 또는 'current'. 전체 payload는 get_event.${READ_ONLY}`,
+      description: `이벤트 조회. 오래된 것부터 한 줄씩(payload 없음), 기본 50건·상한 500건(\`limit\`). 이어 받으려면 \`nextCursor\`를 \`after\`로. \`kind\`는 접두사(배열이면 그중 하나에 맞는 이벤트), \`level\`은 그 수준 이상, \`text\`는 summary 부분 일치, \`runId\`는 Run id 또는 'current'. 전체 payload는 get_event.${READ_ONLY}`,
       input: eventFilterValidator,
       readOnly: true,
       run: async (filter, caller) => {
@@ -272,7 +272,7 @@ function commonTools(control: ControlService): McpTool[] {
     }),
     tool({
       name: 'wait_for',
-      description: `\`filter\`에 맞는 이벤트가 \`count\`건(기본 1) 올 때까지 기다림. \`after\`가 없으면 부른 뒤부터 셈. \`timeoutMs\` 기본 30000, 상한 120000(넘으면 120000으로 잘림). 시간이 지나면 오류가 아니라 지금까지의 결과와 \`timedOut: true\`.${READ_ONLY}`,
+      description: `\`filter\`에 맞는 이벤트가 \`count\`건(기본 1) 올 때까지 기다림. \`filter.kind\`는 접두사 하나 또는 배열(그중 하나에 맞는 이벤트). \`after\`가 없으면 부른 뒤부터 셈. \`timeoutMs\` 기본 30000, 상한 120000(넘으면 120000으로 잘림). 시간이 지나면 오류가 아니라 지금까지의 결과와 \`timedOut: true\`.${READ_ONLY}`,
       input: waitInput,
       readOnly: true,
       run: async (input, caller) => {
@@ -297,7 +297,7 @@ function commonTools(control: ControlService): McpTool[] {
     }),
     tool({
       name: 'check',
-      description: `판정: \`filter\`에 맞는 이벤트 수가 \`expect\`를 만족하는지. \`count\`는 '==n' | '>=n' | '<=n'(숫자만 주면 '==n'), 또는 \`none: true\`. 생략하면 '>=1'. 대상은 \`runId\`의 Run, 생략하면 열린 Run, 없으면 링버퍼 전체. 예: \`{ filter: { kind: 'sample.data.echoed' }, expect: { count: '==1' }, label: 'echo once' }\`, \`{ filter: { level: 'error' }, expect: { none: true } }\`. 제품·코어 상태는 바꾸지 않고 락도 필요 없음. 판정마다 testbed.check.evaluated 이벤트가 남고 열린 Run 요약에 모임.`,
+      description: `판정: \`filter\`에 맞는 이벤트 수가 \`expect\`를 만족하는지. \`filter.kind\`는 접두사 하나 또는 배열(그중 하나에 맞는 이벤트). \`count\`는 '==n' | '>=n' | '<=n'(숫자만 주면 '==n'), 또는 \`none: true\`. 생략하면 '>=1'. 대상은 \`runId\`의 Run, 생략하면 열린 Run, 없으면 링버퍼 전체. 예: \`{ filter: { kind: 'sample.data.echoed' }, expect: { count: '==1' }, label: 'echo once' }\`, \`{ filter: { level: 'error' }, expect: { none: true } }\`. 제품·코어 상태는 바꾸지 않고 락도 필요 없음. 판정마다 testbed.check.evaluated 이벤트가 남고 열린 Run 요약에 모임.`,
       input: checkInput,
       readOnly: true,
       run: async (input, caller) => {

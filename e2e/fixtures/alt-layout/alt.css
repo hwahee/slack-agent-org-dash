@@ -1,0 +1,29 @@
+/* The test layout's own arrangement: one column, two logs side by side. */
+.alt-dashboard,
+.alt-live,
+.alt-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.alt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.alt-logs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.alt-logs .tb-log__viewport {
+  height: 16rem;
+}
+
+.alt-row .tb-core-ops {
+  min-width: 24rem;
+}

@@ -11,7 +11,7 @@ const baseURL = process.env.TESTBED_UI_URL;
 
 export default defineConfig({
   testDir: 'e2e',
-  testMatch: '*.e2e.ts',
+  testMatch: '**/*.e2e.ts',
   fullyParallel: false,
   workers: 1,
   timeout: 30_000,
@@ -26,7 +26,20 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testMatch: /e2e\/[^/]+\.e2e\.ts$/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
+    },
+    {
+      // The test layout (docs/spec.md §11 M17) on its own instance.
+      name: 'alt-layout',
+      testMatch: /e2e\/fixtures\/alt-layout\/.+\.e2e\.ts$/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 1000 },
+        ...(process.env.TESTBED_UI_ALT_URL === undefined
+          ? {}
+          : { baseURL: process.env.TESTBED_UI_ALT_URL }),
+      },
     },
   ],
 });

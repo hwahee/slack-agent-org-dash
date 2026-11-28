@@ -23,7 +23,56 @@ import prettierConfig from 'eslint-config-prettier';
  *    why (docs/overlay-design.md §5.1).
  * 5. Testbed cores draw every random number from `ctx.rng` so a seed replays
  *    them (docs/testbed/faults-and-seed.md §2): no `Math.random()` there.
+ * 6. A dashboard layout (`src/client/testbed/cores/**`, the test layouts in
+ *    `e2e/fixtures/`) imports the common dashboard through `widgets.ts` and
+ *    `registry.ts` only (docs/testbed/dashboard.md §4).
  */
+/** The client's boundaries (see the block that uses them). */
+const CLIENT_BOUNDARIES = [
+  {
+    group: ['@server/*', '**/server/**'],
+    allowTypeImports: true,
+    message:
+      'The client must not import server runtime code. Move shared code to src/shared. (Type-only imports are allowed.)',
+  },
+  {
+    group: ['**/ui/overlay/internal/*'],
+    message:
+      'Overlay internals (the stack, the shell, the scroll lock) belong to the overlay module. Use useOverlay() — see docs/overlay-design.md.',
+  },
+  {
+    group: ['**/ui/overlay/declarative'],
+    message:
+      'Overlays default to the imperative door: useOverlay(). The declarative components exist for three cases only - a body that needs a context from THIS subtree, a body that must keep re-rendering from live state, and always-visible (inline) layout. If one of those applies, disable this rule on the import line and write which one: // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- <reason>',
+  },
+];
+
+/** A testbed's layout and own screens, and the test layouts' client code. */
+const LAYOUT_ZONE = ['src/client/testbed/cores/**/*.{ts,tsx}', 'e2e/fixtures/**/*.tsx'];
+
+/** What the layout zone may not reach into: the common dashboard beyond widgets.ts / registry.ts. */
+const LAYOUT_BOUNDARY = {
+  group: [
+    '**/testbed/dashboard/*',
+    '**/testbed/views/*',
+    '**/testbed/editing/*',
+    '**/testbed/store/*',
+    '**/client/api/*',
+    '../dashboard/*',
+    '../views/*',
+    '../editing/*',
+    '../store/*',
+    '../../dashboard/*',
+    '../../views/*',
+    '../../editing/*',
+    '../../store/*',
+    '../../api/*',
+    '../../../api/*',
+  ],
+  message:
+    'A layout and its own screens use the common dashboard through src/client/testbed/widgets.ts (and registry.ts) only — docs/testbed/dashboard.md §4.',
+};
+
 export default tseslint.config(
   {
     ignores: ['node_modules/**', 'dist/**', 'coverage/**'],
@@ -60,40 +109,37 @@ export default tseslint.config(
   //
   // All three live in ONE rule entry on purpose: flat config replaces a rule's
   // options wholesale, so a second block naming the same rule for overlapping
-  // files would silently drop the boundaries above it.
+  // files would silently drop the boundaries above it. The layout zone below
+  // repeats them (CLIENT_BOUNDARIES) for that reason.
   {
     files: ['src/client/**/*.{ts,tsx}'],
-    ignores: ['src/client/ui/overlay/**'],
+    ignores: ['src/client/ui/overlay/**', ...LAYOUT_ZONE],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: CLIENT_BOUNDARIES }],
+    },
+  },
+  // A layout and a testbed's own screens (and the test layouts) use the
+  // common dashboard only through src/client/testbed/widgets.ts and
+  // registry.ts (docs/testbed/dashboard.md §4) — plus every client boundary.
+  {
+    files: LAYOUT_ZONE,
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
-        {
-          patterns: [
-            {
-              group: ['@server/*', '**/server/**'],
-              allowTypeImports: true,
-              message:
-                'The client must not import server runtime code. Move shared code to src/shared. (Type-only imports are allowed.)',
-            },
-            {
-              group: ['**/ui/overlay/internal/*'],
-              message:
-                'Overlay internals (the stack, the shell, the scroll lock) belong to the overlay module. Use useOverlay() — see docs/overlay-design.md.',
-            },
-            {
-              group: ['**/ui/overlay/declarative'],
-              message:
-                'Overlays default to the imperative door: useOverlay(). The declarative components exist for three cases only - a body that needs a context from THIS subtree, a body that must keep re-rendering from live state, and always-visible (inline) layout. If one of those applies, disable this rule on the import line and write which one: // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- <reason>',
-            },
-          ],
-        },
+        { patterns: [...CLIENT_BOUNDARIES, LAYOUT_BOUNDARY] },
       ],
     },
+  },
+  // The test layouts' client code follows the client's React rules.
+  {
+    files: ['e2e/fixtures/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: reactHooks.configs.recommended.rules,
   },
   // React Compiler skips a whole component that uses logical assignment
   // (`||=`, `??=`, `&&=`) — silently, leaving it unmemoized (CLAUDE.md).
   {
-    files: ['src/client/**/*.tsx'],
+    files: ['src/client/**/*.tsx', 'e2e/fixtures/**/*.tsx'],
     rules: {
       'no-restricted-syntax': [
         'error',

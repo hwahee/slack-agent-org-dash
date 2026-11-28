@@ -1,0 +1,9 @@
+/*
+ * This testbed's layout and own screens' styles (docs/testbed/dashboard.md §4).
+ * The file is the testbed's: the common runtime creates it once and never
+ * edits it. It loads right after main.css (src/client/index.html), so its
+ * rules win over the shared ones of the same weight.
+ *
+ * Use the design tokens (src/client/styles/tokens.css: --space-*, --color-*,
+ * --font-size-*, --control-height …) so every skin and theme follows.
+ */

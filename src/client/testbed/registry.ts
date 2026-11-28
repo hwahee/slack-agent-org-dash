@@ -1,5 +1,5 @@
 /**
- * Panel slots (docs/testbed/dashboard.md §4): what a testbed adds to the
+ * Panel slots (docs/testbed/dashboard.md §5): what a testbed adds to the
  * default layout without touching the frame. A core registers a module in
  * `src/client/testbed/cores/<core>/index.ts`, listed in `cores/index.ts` —
  * the same pattern as the server's `cores/index.ts`.

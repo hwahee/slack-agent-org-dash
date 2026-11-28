@@ -102,6 +102,7 @@ export const ko: Record<MessageKey, string> = {
   'testbed.runs.elapsed': '경과',
   'testbed.runs.end': 'Run 종료',
   'testbed.runs.startTitle': 'Run 시작',
+  'testbed.runs.options': 'seed·열린 Run 닫기',
   'testbed.runs.endActive': '열린 Run을 닫고 시작',
   'testbed.runs.start': 'Run 시작',
   'testbed.runs.labelRequired': 'Run의 label을 입력하세요.',

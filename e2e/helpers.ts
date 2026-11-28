@@ -6,9 +6,22 @@ import { connect, type Socket } from 'node:net';
 
 import type { Page, WebSocketRoute } from '@playwright/test';
 
-const BASE = process.env.TESTBED_UI_URL ?? '';
-if (BASE === '') {
+const MAIN = process.env.TESTBED_UI_URL ?? '';
+if (MAIN === '') {
   throw new Error('TESTBED_UI_URL is not set: run the UI tests with `bun run test:ui`.');
+}
+let BASE = MAIN;
+let registered: Promise<string[]> | undefined;
+
+/**
+ * Points the helpers (REST, reset, the manifest) at another instance — a test
+ * file for a variant server calls it in `beforeEach`. Without it: the main one.
+ */
+export function onInstance(url: string | undefined): void {
+  const next = url ?? MAIN;
+  if (next === BASE) return;
+  BASE = next;
+  registered = undefined;
 }
 
 export async function api<T = Record<string, unknown>>(
@@ -91,8 +104,6 @@ export async function tcp(): Promise<TcpClient> {
     close: () => socket.destroy(),
   };
 }
-
-let registered: Promise<string[]> | undefined;
 
 /** Whether the instance runs core `id` (read once from the manifest). */
 export async function hasCore(id: string): Promise<boolean> {

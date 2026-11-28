@@ -82,8 +82,11 @@ export interface EventFilter {
   /** A Run id, or `'current'` for the open Run. */
   runId?: string;
   core?: string;
-  /** Kind prefix: `llm.completion` matches everything under it. */
-  kind?: string;
+  /**
+   * Kind prefix: `llm.completion` matches everything under it (a trailing `.`
+   * changes nothing). Several prefixes match an event under any of them.
+   */
+  kind?: string | string[];
   /** This level or above. */
   level?: EventLevel;
   actor?: Actor;
@@ -102,7 +105,12 @@ export interface EventFilter {
 export const eventFilterSchema = s.object({
   runId: s.optional(s.string().check(s.minLength(1))),
   core: s.optional(s.string().check(s.minLength(1))),
-  kind: s.optional(s.string().check(s.minLength(1))),
+  kind: s.optional(
+    s.union([
+      s.string().check(s.minLength(1)),
+      s.array(s.string().check(s.minLength(1))).check(s.minLength(1)),
+    ]),
+  ),
   level: s.optional(s.enum(EVENT_LEVELS)),
   actor: s.optional(s.enum(['product', 'human', 'agent', 'ci', 'system'])),
   correlationId: s.optional(s.string().check(s.minLength(1))),
@@ -115,19 +123,30 @@ export const eventFilterSchema = s.object({
 /** Validates a filter from a request (JSON body, or query string values coerced by the caller). */
 export const eventFilterValidator = toValidator(eventFilterSchema);
 
+/** `prefix` without its trailing dots: `sample.data.` is `sample.data`. */
+function trimDots(prefix: string): string {
+  return prefix.replace(/\.+$/, '');
+}
+
+/**
+ * Whether `kind` is under the prefix — or, for several, under any of them
+ * (equal to it, or starting with it and a `.`).
+ */
+export function kindMatches(kind: string, prefixes: string | readonly string[]): boolean {
+  const list = typeof prefixes === 'string' ? [prefixes] : prefixes;
+  return list.some((raw) => {
+    const prefix = trimDots(raw);
+    return kind === prefix || kind.startsWith(`${prefix}.`);
+  });
+}
+
 /**
  * Whether `event` passes every field of `filter` except `runId`, `after` and
  * `limit`, which choose *where* to look rather than *what* matches.
  */
 export function matchesFilter(event: TestbedEvent, filter: EventFilter): boolean {
   if (filter.core !== undefined && event.core !== filter.core) return false;
-  if (
-    filter.kind !== undefined &&
-    event.kind !== filter.kind &&
-    !event.kind.startsWith(`${filter.kind}.`)
-  ) {
-    return false;
-  }
+  if (filter.kind !== undefined && !kindMatches(event.kind, filter.kind)) return false;
   if (
     filter.level !== undefined &&
     EVENT_LEVELS.indexOf(event.level) < EVENT_LEVELS.indexOf(filter.level)

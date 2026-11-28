@@ -190,7 +190,62 @@ interface DashboardLayout {
 - **디자인**: 보일러플레이트 디자인 시스템(스킨, 토큰, `src/client/ui/*`)을 그대로 씁니다.
 - **코어는 브라우저에 두지 않습니다.** 화면은 보여 주고 REST로 명령을 보내기만 합니다.
 
-## 4. 패널 슬롯 (기본 배치를 쓸 때)
+## 4. 배치와 고유 화면이 쓰는 것
+
+### 4.1 공개 위젯 — `src/client/testbed/widgets.ts`
+
+배치(`cores/layout.tsx`)와 고유 화면이 공통 대시보드를 가져오는 유일한 입구입니다. 모두 `@public`(knip)입니다.
+
+| 내보내는 것                                                                                             | 내용                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defaultLayout`, `useLayoutView`                                                                        | 기본 배치(일부만 바꾸는 배치가 감쌀 수 있음), 보기 전환(§0)                                                                                                                                             |
+| `ConnectionPanel`                                                                                       | 연결 패널. props가 없으면 스토어에서 읽음                                                                                                                                                               |
+| `CoreCard`                                                                                              | 코어 카드(아래 위젯의 묶음). `core`는 코어 id 또는 매니페스트 항목                                                                                                                                      |
+| `CoreOps`                                                                                               | `<CoreOps core />`: 상태 배지, 카운터, start/stop/reset, 외부 코어 복제 표. testid는 `testbed.core-card.*` 그대로                                                                                       |
+| `ConfigEditor`, `FaultEditor`                                                                           | 설정 편집기(전용 폼은 `CLIENT_CORES`에서), 결함 규칙 편집기(결함 종류는 매니페스트에서)                                                                                                                 |
+| `ActionList`, `CoreAction`                                                                              | 액션 목록, `<CoreAction core name />`: 액션 하나의 버튼과 입력 폼(`LockAwareEditor` 포함). 매니페스트에 없는 액션이면 개발 중 콘솔 경고와 함께 아무것도 그리지 않음. testid는 `testbed.action.*` 그대로 |
+| `EventLog`, `DetailPanel`, `StatsPanel`, `RunsPanel`, `AgentTimeline`                                   | 주 영역 위젯과 상세 패널                                                                                                                                                                                |
+| `Collapsible`                                                                                           | 접는 영역(§4.3)                                                                                                                                                                                         |
+| `JsonViewer`, `Sparkline`                                                                               | 부품                                                                                                                                                                                                    |
+| `OperateButton`, `LockAwareEditor`, `useLockAwareEditor`                                                | 조작 버튼, 편집 잠김 래퍼                                                                                                                                                                               |
+| `useSelection`, `useSelectListener`                                                                     | 선택된 이벤트                                                                                                                                                                                           |
+| `useTestbed`, `useTestbedStatus`, `useTestbedManifest`, `useLease`, `useCanOperate`, `useTestbedEvents` | 스토어 훅                                                                                                                                                                                               |
+| `testbedApi`                                                                                            | 제어면 REST 함수                                                                                                                                                                                        |
+| `formatLocalTime`, `formatRelative`, `formatDuration`                                                   | 시각 표시(로컬 시각 `HH:MM:SS.mmm`, "3분 전", 경과 `mm:ss`)                                                                                                                                             |
+
+- **import 제한**(ESLint): `src/client/testbed/cores/**`와 `e2e/fixtures/**`의 클라이언트 코드(`.tsx`)는 `src/client/testbed/`에서 `widgets.ts`와 `registry.ts`만 가져옵니다. `dashboard/`·`views/`·`editing/`·`store/`와 `src/client/api/`를 직접 가져오면 오류입니다. `src/client/ui/`(오버레이 규칙은 그대로), `src/client/i18n/`, `src/client/testing/testids.ts`, `@shared/*`는 허용합니다. 클라이언트의 다른 경계(서버 런타임 코드 금지 등)도 그대로 걸립니다.
+- 공통 위젯은 처음부터 숨겨진 곳(접힌 영역, 다른 보기)에 그려져도 동작합니다. 크기를 재는 위젯(가상 스크롤)은 크기가 바뀌면(0에서 바뀔 때 포함) 다시 잽니다.
+- **`data-operate`**: `OperateButton`이 그리는 버튼에는 `data-operate`가 붙습니다(락과 무관한 버튼 `lockable={false}`는 `data-operate="unlocked"`). 화면의 조작 컨트롤을 모두 찾을 때 씁니다.
+
+### 4.2 `EventLog` props
+
+```ts
+interface EventLogProps {
+  /** 고정 조건. 이 조건의 필터 칸은 숨기고, 화면의 필터와 함께 적용함 */
+  fixed?: { core?; kind?: string | string[]; level?; actor?; replica?; run? };
+  /** 필터를 어디에 둘지. 'url'(기본): 지금처럼 주소에. 'local': 컴포넌트 안에만 */
+  state?: 'url' | 'local';
+  /** 영역 이름(aria-label, role="region"). 한 화면에 로그가 둘 이상이면 필수 */
+  title?: MessageKey;
+}
+```
+
+- props 없이 쓰면 지금과 같습니다.
+- 고정 조건과 화면 필터는 `log-filter.ts`의 순수 함수(`mergeLogFilter`)로 합칩니다. 같은 필드면 고정 조건이 이깁니다. 고정 조건의 필드는 주소에서 읽지 않습니다. 고정 `kind`가 배열이면 화면의 kind 칸은 남고, 그 접두사들 안에서만 좁힙니다(교집합: 화면 kind가 고정 접두사 아래면 화면 kind, 화면 kind가 더 넓으면 그 아래의 고정 접두사들, 겹치지 않으면 아무것도 안 맞음).
+- 스토어의 이벤트와 지난 Run의 REST 조회 모두 합친 필터를 씁니다(REST에는 다중 `kind`를 `?kind=a&kind=b`로 그대로 보냄).
+- `state: 'local'`이면 주소를 바꾸지 않습니다. `state: 'url'`인 로그가 한 화면에 둘 이상이면 개발 중 콘솔 경고를 냅니다(주소 하나를 나눠 씀).
+
+### 4.3 `RunsPanel`, `Collapsible`, `DetailPanel`
+
+- **`RunsPanel` 형태** `variant: 'full' | 'compact'`(기본 `full`): `compact`는 열린 Run(label, 경과 시간, 연 주체)과 시작·종료 버튼만 보여 줍니다. 시작 폼은 label 하나이고 seed·"열린 Run을 닫고 시작"은 접힌 영역(`testbed.collapsible.runs-options`) 뒤에 있습니다. 지난 Run 목록과 요약은 없습니다. testid는 `full`과 같습니다(`testbed.runs.start`·`.end` 등).
+- **`Collapsible`** `({ title, defaultOpen = false, id, children })`: 접혀 있어도 자식을 언마운트하지 않고 숨깁니다(`hidden`). 그래서 처음에 접혀 있다가 열려도, 열었다 접어도 스토어 구독과 편집 중 입력(결정 38)이 유지됩니다. 열림 상태는 컴포넌트 안에만 둡니다. testid는 `testbed.collapsible.<id>`, 머리 버튼은 `testbed.collapsible.<id>.toggle`(`aria-expanded`)입니다.
+- **`DetailPanel`**: 배치가 어디에 두든(오른쪽 열, 목록 아래, 시트 안) 같은 동작입니다. 선택된 이벤트는 프레임의 `SelectionProvider`에서 받고 같은 `correlationId` 묶음 보기를 유지합니다. 크기는 부모를 따르고 스크롤은 자기 안에서 합니다.
+
+### 4.4 배치 스타일 — `src/client/testbed/cores/layout.css`
+
+테스트베드 소유 파일입니다(이 저장소는 주석만). `src/client/index.html`이 `main.css` 다음 줄에서 읽으므로 같은 무게의 공통 규칙보다 뒤에 적용됩니다(`main.css`의 `@import`는 규칙보다 앞에만 올 수 있어 쓰지 않음). 토큰(`tokens.css`의 변수)을 씁니다. `bun run build`는 이 파일이 클라이언트 번들에 들어갔는지 확인합니다.
+
+## 5. 패널 슬롯 (기본 배치를 쓸 때)
 
 기본 배치를 쓰는 테스트베드는 프레임을 고치지 않고 `src/client/testbed/cores/<core id>/index.ts`에서 모듈을 내보내고, `src/client/testbed/cores/index.ts`의 `CLIENT_CORES`에 올립니다(서버의 `cores/index.ts`와 같은 방식).
 

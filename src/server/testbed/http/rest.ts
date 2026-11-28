@@ -24,10 +24,12 @@ async function body(req: Request): Promise<unknown> {
   return text.trim() === '' ? {} : (JSON.parse(text) as unknown);
 }
 
-/** Query string → filter. `limit` is the only number. */
+/** Query string → filter. `limit` is the only number; `kind` may repeat (any of them). */
 function filterFromQuery(url: URL): EventFilter {
   const raw: Record<string, unknown> = Object.fromEntries(url.searchParams);
   if (typeof raw.limit === 'string') raw.limit = Number(raw.limit);
+  const kinds = url.searchParams.getAll('kind');
+  if (kinds.length > 1) raw.kind = kinds;
   delete raw.lang;
   return eventFilterValidator.parse(raw);
 }

@@ -14,12 +14,13 @@
 
 ## 2. 마일스톤별 완료 판정
 
-| M   | 판정                                                                            |
-| --- | ------------------------------------------------------------------------------- |
-| M1  | 코어 단위·통합 테스트 통과, `bun run check` 통과                                |
-| M2  | `bun run testbed:smoke` 통과(커버리지 포함)                                     |
-| M3  | `bun run test:ui` 통과(핵심 흐름과 락 상태)                                     |
-| M4  | 이미지를 띄운 뒤 `bun run testbed:smoke --url` 통과, `docs/agent-usage.md` 존재 |
+| M   | 판정                                                                                                           |
+| --- | -------------------------------------------------------------------------------------------------------------- |
+| M1  | 코어 단위·통합 테스트 통과, `bun run check` 통과                                                               |
+| M2  | `bun run testbed:smoke` 통과(커버리지 포함)                                                                    |
+| M3a | 배치안 2–3개를 냄(코드 없음), 사람이 한 안을 고르고 스펙 10.5·10.6과 2절에 반영 ([ui-design.md](ui-design.md)) |
+| M3b | `bun run test:ui` 통과(계약 시험 + 장면 시험), 캡처(§6)와 별도 에이전트 검토 기록을 PR에 첨부                  |
+| M4  | 이미지를 띄운 뒤 `bun run testbed:smoke --url` 통과, `docs/agent-usage.md` 존재                                |
 
 ## 3. 통합 테스트 규칙
 
@@ -195,4 +196,56 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
 | `withLease(fn)`                                  | 에이전트 락을 잡은 채 `fn`을 실행하고 해제                                                                                               |
 
 - 장면 정의는 `src/server/testbed/cores/<core>/scenes/*.scene.ts`(테스트베드)와 `src/server/testbed/testing/<core>/scenes/*.scene.ts`(공통 시험 코어)에 둡니다.
+- 장면의 `setup`이 MCP 세션으로 조작하면 그 세션이 락을 잡습니다. `setup`이 끝나면 실행기가 락을 돌려주므로 장면은 락이 없는 상태입니다(만든 Run·연결은 남음). 락이 걸린 화면은 `withLease`나 캡처의 `--lease`로 봅니다.
 - `runScene`은 장면을 Bun 하위 프로세스(`e2e/support/run-scene.ts`)에서 실행합니다. Playwright는 Node에서 돌아 Bun API를 쓰는 서버 모듈을 직접 불러올 수 없기 때문입니다. 장면이 만든 것(Run, 락 등)은 시험이 끝날 때 그 프로세스가 정리합니다.
+
+## 6. 화면 캡처와 검토 — `bun run testbed:capture`
+
+배치를 사람과 다른 에이전트가 검토할 수 있게 장면마다 대시보드를 캡처합니다(절차는 [ui-design.md](ui-design.md) §7).
+
+### 6.1 장면
+
+- 장면은 캡처하거나 장면 시험에서 볼 상태를 만드는 정의입니다. 파일은 `src/server/testbed/cores/<core>/scenes/*.scene.ts`(테스트베드)와 `src/server/testbed/testing/<core>/scenes/*.scene.ts`(공통 런타임의 샘플·관찰 코어)이고, `defineScene({...})`을 기본으로 내보냅니다.
+
+  ```ts
+  import { defineScene } from '@server/testbed/scenes';
+
+  export default defineScene({
+    name: 'sample-busy', // 모든 장면에서 유일(겹치면 불러올 때 오류)
+    title: '열린 Run에서 연결 3개가 데이터를 주고받고, disconnect 결함이 한 번 적용됨',
+    spec: 'docs/spec.md §10.1 장면 1', // 근거
+    requires: { cores: ['sample'] }, // 매니페스트에 없으면 건너뜀
+    async setup(t) {
+      // 스모크 시나리오의 t와 같음(§4.3). 정리(Run 닫기, 락 해제, 연결 닫기)는 실행기가 함
+    },
+  });
+  ```
+
+- 서버 시작 전에 필요한 데이터(파일 기반 관찰 코어 등)는 `e2e/testbed.ts`의 `prepare`에서 만들고, 장면의 `setup`은 그 뒤의 상태를 만듭니다.
+- `setup`이 잡은 락은 `setup`이 끝나면 돌려줍니다(§5.5). 이 저장소에는 샘플 코어의 장면 `sample-busy`(열린 Run, TCP 연결 3개, 이벤트 수십 건, `disconnect` 결함 1회)가 있습니다.
+
+### 6.2 실행
+
+`bun run testbed:capture`(`scripts/testbed-capture.ts`, 본체는 `e2e/support/capture.ts`)는 서버를 `bun run test:ui`의 `main` 인스턴스와 같은 방식(`e2e/testbed.ts`의 준비 포함)으로 띄우고, 장면마다 `setup` → `/` 캡처 → 정리합니다.
+
+| 옵션               | 기본                        | 내용                                             |
+| ------------------ | --------------------------- | ------------------------------------------------ |
+| `--scene <이름>`   | 모든 장면                   | 장면 하나만                                      |
+| `--widths <목록>`  | `1440x900,1024x768,390x844` | 화면 크기                                        |
+| `--lease`          | 끔                          | 같은 캡처를 에이전트가 락을 잡은 상태로 한 벌 더 |
+| `--views <목록>`   | 배치의 기본 보기            | `?view=` 값마다 한 벌씩(배치가 보기를 둘 때)     |
+| `--full`           | 끔                          | 첫 화면 대신 페이지 전체                         |
+| `--url <base>`     | –                           | 떠 있는 인스턴스 대상(`prepare`는 건너뜀)        |
+| `--out <디렉터리>` | `captures/`                 | 저장 위치(`.gitignore`에 있음)                   |
+
+- 테마는 라이트·다크 둘 다(`localStorage`의 `app.theme`), 화면 언어는 `ko`, 시간대는 `Asia/Seoul`입니다.
+- 파일 이름은 `<out>/<scene>/<너비>-<theme>[-<view>][-lease].png`입니다. 장면마다 `<out>/<scene>/index.md`(장면 제목, 근거, 파일 목록)를 함께 남기므로 PR에 그대로 붙입니다. 같은 장면을 다시 캡처하면 그 폴더를 비우고 씁니다.
+- 종료 코드: 성공 `0`, 없는 장면 이름이면 `1`(있는 장면 목록 출력), 서버를 띄우지 못하면 `2`.
+- 시험: 옵션·파일 이름·`index.md`는 `src/server/testbed/scenes/capture.test.ts`, 실제 캡처(`sample-busy` 6장과 `--lease` 12장, 없는 장면, `prepare`의 env가 캡처 서버에 닿음)는 `bun run test:capture`(`e2e/support/capture.integration.test.ts`, Chromium이 필요해 `TESTBED_CAPTURE=1`일 때만 돎)이고 CI가 돌립니다.
+
+### 6.3 검토
+
+1. 장면마다 캡처합니다. 락 상태가 장면에 있으면 `--lease`, 보기가 여럿이면 `--views`를 더합니다.
+2. 구현하지 않은 에이전트(새 세션)에게 스펙 10.1–10.2와 캡처만 주고, 핵심 질문마다 답과 화면의 위치를 적게 합니다.
+3. 답하지 못한 질문이 있으면 배치를 고칩니다.
+4. 그 기록과 `index.md`, 캡처를 M3b PR에 붙이고 사람이 승인합니다.

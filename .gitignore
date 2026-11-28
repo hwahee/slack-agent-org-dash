@@ -14,6 +14,8 @@ coverage/
 # Playwright (bun run test:ui)
 playwright-report/
 test-results/
+# Screen captures (bun run testbed:capture)
+captures/
 
 # Editor & OS
 .DS_Store

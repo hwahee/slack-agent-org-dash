@@ -15,6 +15,7 @@ import {
   gateLiveUpdates,
   hasCore,
   NO_SAMPLE_CORE,
+  onInstance,
   resetTestbed,
   takeLease,
   tcp,
@@ -22,6 +23,7 @@ import {
 
 let reported = false;
 test.beforeEach(async () => {
+  onInstance(undefined);
   const sample = await hasCore('sample');
   if (!sample && !reported) {
     reported = true;

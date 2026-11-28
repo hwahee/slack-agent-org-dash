@@ -106,6 +106,7 @@ export const en = {
   'testbed.runs.elapsed': 'Elapsed',
   'testbed.runs.end': 'End Run',
   'testbed.runs.startTitle': 'Start a Run',
+  'testbed.runs.options': 'Seed and ending the open Run',
   'testbed.runs.endActive': 'End the open Run first',
   'testbed.runs.start': 'Start Run',
   'testbed.runs.labelRequired': 'Give the Run a label.',

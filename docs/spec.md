@@ -6,6 +6,7 @@
 
 | 날짜       | 바뀐 절                                                                                                                                                                                                                                                                    | 영향받는 마일스톤 |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 2026-11-28 | 2절: M17 결과(시험 변형을 띄우는 방법)                                                                                                                                                                                                                                     | M17               |
 | 2026-11-28 | 2절: M15 결과(공통 시험 하드코딩을 첫 테스트베드와 같은 형태로, 샘플 코어 이벤트 타입 이동, `e2e/testbed.ts` env 확인 방법, 다운스트림 흉내 실행 방법)                                                                                                                     | M15               |
 | 2026-11-28 | 11절: P5(M21–M23 원격 워커 전송, Python 워커 실행기와 docker compose 예제, 표면 반영) 추가. 12절에서 원격 워커 항목 삭제                                                                                                                                                   | M21–M23           |
 | 2026-11-27 | 11절: P6(M15–M20 공통 시험 정리와 샘플 코어 분리, 대시보드 프레임·배치 분리, 공통 위젯 공개, 실시간 값, UI 계약 시험과 배치 시험 분리, UI 설계 하네스) 추가. 머리말, 2절(P6 전제 3건), 10절, 12절 갱신                                                                     | M15–M20           |
@@ -47,6 +48,11 @@
   - 이벤트 필터의 `kind`는 접두사 하나 또는 **여러 개(any-of)**를 받습니다. 제어 서비스 필터부터 넓히므로 REST, MCP(`query_events`·`wait_for`·`check`), 대시보드 위젯이 모두 같은 조건을 씁니다(M17).
   - 이벤트 없이 바뀌는 코어 상태(`status().counters`, `status().summary`)는 **서버가 WS로 주기적으로 밀어 줍니다**(최대 1초 간격, 바뀐 코어만). 읽기 전용 액션을 폴링하는 훅은 두지 않습니다(M18).
   - 샘플 코어는 **시험 전용 위치** `src/server/testbed/testing/sample-core/`로 옮깁니다. 공통 시험은 그곳에서 직접 가져오고, 서버 `cores/index.ts`(`CORES`)에는 기대지 않습니다. 이 저장소는 `CORES`에 샘플 코어를 계속 등록하고, 테스트베드는 그 한 줄만 빼면 됩니다(M15).
+- **M17 결과 — 시험 변형을 띄우는 방법**: 후보 1을 골랐습니다.
+  - 서버 시작을 `startServer({ cores, homepage })`(`src/server/start.ts`)로 꺼냈고, `src/server/index.ts`는 이 저장소의 `CORES`와 `../client/index.html`로 그것을 부르는 세 줄입니다. 서버 코드에 시험 전용 분기는 없습니다.
+  - 시험 변형 서버는 `e2e/fixtures/server.ts` 하나입니다. `FIXTURE_LAYOUT`(`alt` | `default`)으로 클라이언트 진입점(`e2e/fixtures/alt-layout/index.html` → `<App layout={altLayout} />`)을, `FIXTURE_CORES`(`sample` | `observer`)로 코어 목록을 고릅니다. 정적으로 import한 다른 HTML도 `Bun.serve`의 라우트로 개발 모드 번들링이 됩니다.
+  - `startLocalTestbed({ entry })`가 그 파일로 서버를 띄우고, `bun run test:ui`가 기본 인스턴스와 함께 띄워 주소를 환경 변수로 넘깁니다(`TESTBED_UI_ALT_URL`). Playwright 프로젝트로 나눕니다(`chromium`, `alt-layout`).
+  - `bun run build`는 `src/server/index.ts`만 묶으므로 `e2e/`와 관찰 코어가 `dist/`에 들어가지 않습니다. 빌드 스크립트가 metafile로 이것과 `layout.css`가 들어갔는지 확인합니다. 시험용 배치는 공유 i18n 목록에 키를 더하지 않습니다(그래야 그 문자열도 `dist/`에 없음).
 - **M15 결과**
   - 공통 시험의 하드코딩은 첫 테스트베드(`slack-agent-org-dash`)가 고쳐 둔 것과 같은 형태로 받았습니다: 매니페스트 이름은 `package.json`의 `name`과 비교, 출하 스모크 시험은 `loadScenarios()` 목록과 "FAIL 없음·공통 점검 PASS", 시나리오 목록 시험은 공통 런타임의 시나리오(`testing/sample-core/`, `examples/`)만 걸러서 봄.
   - 샘플 코어의 이벤트 타입도 `src/shared/testbed/testing/sample-core/events.ts`로 옮겼습니다(테스트베드가 `cores/`를 정리하다 지우지 않게).

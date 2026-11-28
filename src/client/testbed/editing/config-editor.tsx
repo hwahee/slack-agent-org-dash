@@ -14,6 +14,7 @@ import { useI18n } from '../../i18n/locale-context';
 import { TESTID } from '../../testing/testids';
 import { Alert } from '../../ui/alert';
 import { TextArea } from '../../ui/text-area';
+import { CLIENT_CORES } from '../cores';
 import type { ClientCoreModule } from '../registry';
 import { errorLines, errorMessage, jsonErrorText } from './errors';
 import { LockAwareEditor } from './lock-aware-editor';
@@ -29,7 +30,14 @@ export function configQueryKey(core: string) {
   return ['testbed', 'config', core] as const;
 }
 
-export function ConfigEditor({ core, module }: { core: string; module?: ClientCoreModule }) {
+/** @public — `module` defaults to the core's entry in `CLIENT_CORES` (its config form). */
+export function ConfigEditor({
+  core,
+  module = CLIENT_CORES.find((entry) => entry.core === core),
+}: {
+  core: string;
+  module?: ClientCoreModule | undefined;
+}) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const config = useQuery({

@@ -7,7 +7,7 @@
  * core's form picks its target (every replica, or one); the output then
  * shows replica by replica.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { TestbedManifest } from '@shared/testbed/control';
 
@@ -19,6 +19,7 @@ import { Checkbox } from '../../ui/checkbox';
 import { Select } from '../../ui/select';
 import { TextArea } from '../../ui/text-area';
 import { TextField } from '../../ui/text-field';
+import { useTestbedManifest, useTestbedStatus } from '../store/hooks';
 import { errorLines, issuesOf, issueText, jsonErrorText } from './errors';
 import { LockAwareEditor } from './lock-aware-editor';
 import { OperateButton } from './operate-button';
@@ -255,6 +256,60 @@ function ActionForm({
   );
 }
 
+/**
+ * One action, where a layout puts it: its button and, opened, its form
+ * (with the lock-aware editor). Looked up in the manifest; an action the
+ * manifest does not have draws nothing (a console warning in development).
+ * The testids are the action list's (`testbed.action.*`).
+ * @public
+ */
+export function CoreAction({ core, name }: { core: string; name: string }) {
+  const manifest = useTestbedManifest();
+  const status = useTestbedStatus();
+  const entry = manifest.data?.cores.find((candidate) => candidate.id === core);
+  const action = entry?.actions.find((candidate) => candidate.name === name);
+  const missing = manifest.data !== undefined && action === undefined;
+  useEffect(() => {
+    if (missing && process.env.NODE_ENV !== 'production') {
+      console.warn(`CoreAction: the manifest has no action ${core}.${name}.`);
+    }
+  }, [missing, core, name]);
+  if (!entry || !action) return null;
+  const replicas = entry.external
+    ? (status?.cores.find((candidate) => candidate.id === core)?.replicas ?? []).map(
+        (replica) => replica.id,
+      )
+    : [];
+  return <ActionItem core={core} action={action} replicas={replicas} />;
+}
+
+/** One action's button and, opened, its form. */
+function ActionItem({
+  core,
+  action,
+  replicas,
+}: {
+  core: string;
+  action: Action;
+  replicas: readonly string[];
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="tb-action-item">
+      <Button
+        variant={open ? 'primary' : 'secondary'}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        testId={TESTID.testbed.action.root(core, action.name)}
+      >
+        {action.title}
+      </Button>
+      {open && <ActionForm core={core} action={action} replicas={replicas} />}
+    </div>
+  );
+}
+
+/** Every action the core shows in the UI (`surfaces` has `ui`), one `CoreAction` each. */
 export function ActionList({
   core,
   actions,
@@ -265,29 +320,13 @@ export function ActionList({
   /** An external core's replica ids (empty for in-proc cores). */
   replicas?: readonly string[];
 }) {
-  const [open, setOpen] = useState<string | null>(null);
   const shown = actions.filter((action) => action.surfaces.includes('ui'));
   if (shown.length === 0) return null;
   return (
     <div className="tb-actions">
-      <div className="tb-actions__buttons">
-        {shown.map((action) => (
-          <Button
-            key={action.name}
-            variant={open === action.name ? 'primary' : 'secondary'}
-            aria-expanded={open === action.name}
-            onClick={() => setOpen(open === action.name ? null : action.name)}
-            testId={TESTID.testbed.action.root(core, action.name)}
-          >
-            {action.title}
-          </Button>
-        ))}
-      </div>
-      {shown
-        .filter((action) => action.name === open)
-        .map((action) => (
-          <ActionForm key={action.name} core={core} action={action} replicas={replicas} />
-        ))}
+      {shown.map((action) => (
+        <ActionItem key={action.name} core={core} action={action} replicas={replicas} />
+      ))}
     </div>
   );
 }

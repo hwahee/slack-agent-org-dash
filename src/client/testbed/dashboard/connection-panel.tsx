@@ -9,16 +9,31 @@ import type { TestbedManifest, TestbedStatus } from '@shared/testbed/control';
 import { useI18n } from '../../i18n/locale-context';
 import { TESTID } from '../../testing/testids';
 import { claudeMdSnippet, mcpJsonSnippet, mcpUrl } from '../connection';
+import { useTestbedManifest, useTestbedStatus } from '../store/hooks';
 import { CopyButton } from './copy-button';
 
-export function ConnectionPanel({
+/** @public — without props it reads the manifest and status from the store. */
+export function ConnectionPanel(
+  props: { manifest?: TestbedManifest; status?: TestbedStatus | null } = {},
+) {
+  const { t } = useI18n();
+  const fetched = useTestbedManifest().data;
+  const live = useTestbedStatus();
+  const manifest = props.manifest ?? fetched;
+  const status = props.status === undefined ? live : props.status;
+  if (!manifest) return null;
+  return <ConnectionBody manifest={manifest} status={status} t={t} />;
+}
+
+function ConnectionBody({
   manifest,
   status,
+  t,
 }: {
   manifest: TestbedManifest;
   status: TestbedStatus | null;
+  t: ReturnType<typeof useI18n>['t'];
 }) {
-  const { t } = useI18n();
   // Live addresses: a core restarted on port 0 has a new one.
   const cores = status?.cores ?? manifest.cores;
   const live = { ...manifest, cores };

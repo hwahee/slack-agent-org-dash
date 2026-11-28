@@ -52,12 +52,16 @@ function tail(stream: ReadableStream<Uint8Array>, lines: string[]): void {
 }
 
 export async function startLocalTestbed(
-  options: { env?: Record<string, string> } = {},
+  options: {
+    env?: Record<string, string>;
+    /** The server entry; default `src/server/index.ts` (the UI tests' variants: `e2e/fixtures/server.ts`). */
+    entry?: string;
+  } = {},
 ): Promise<LocalTestbed> {
   const port = freePort();
   const url = `http://127.0.0.1:${port}`;
   const output: string[] = [];
-  const child = Bun.spawn([process.execPath, 'src/server/index.ts'], {
+  const child = Bun.spawn([process.execPath, options.entry ?? 'src/server/index.ts'], {
     cwd: REPO_ROOT,
     env: {
       ...process.env,
@@ -66,6 +70,8 @@ export async function startLocalTestbed(
       TESTBED_RUN_STORE: 'memory',
       SHUTDOWN_DRAIN_MS: '0',
       ...corePortsAtZero(),
+      // The common runtime's test cores, which a variant server may run.
+      SAMPLE_PORT: '0',
       ...options.env,
     },
     stdout: 'pipe',

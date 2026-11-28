@@ -35,6 +35,9 @@ export const TESTID = {
   /** The dashboard at `/` (docs/spec.md §11 "대시보드 testid", docs/testbed/dashboard.md). */
   testbed: {
     dashboard: 'testbed.dashboard',
+    /** A folding region (`Collapsible`) and its head button. */
+    collapsible: (id: string) => `testbed.collapsible.${id}`,
+    collapsibleToggle: (id: string) => `testbed.collapsible.${id}.toggle`,
     layout: {
       /** A layout's view switch (`useLayoutView`): the tab button of view `name`. */
       view: (name: string) => `testbed.layout.view.${name}`,

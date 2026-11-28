@@ -34,18 +34,18 @@
 
 `queryEvents`, `waitFor`, `check`가 같은 필터를 씁니다.
 
-| 필드            | 뜻                                                         |
-| --------------- | ---------------------------------------------------------- |
-| `runId`         | Run 지정. `'current'`는 열린 Run                           |
-| `core`          | 코어 id                                                    |
-| `kind`          | kind 접두사. `llm.completion`이면 그 아래 전부             |
-| `level`         | 이 수준 이상                                               |
-| `actor`         | 행위 주체                                                  |
-| `correlationId` | 같은 묶음                                                  |
-| `replica`       | 외부 코어의 복제(`r0`, `r1`, …)                            |
-| `text`          | summary 부분 일치                                          |
-| `after`         | 커서 `<instanceId>:<seq>` 다음부터([events.md](events.md)) |
-| `limit`         | 기본 50, 상한 500                                          |
+| 필드            | 뜻                                                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runId`         | Run 지정. `'current'`는 열린 Run                                                                                                                                        |
+| `core`          | 코어 id                                                                                                                                                                 |
+| `kind`          | kind 접두사(문자열) 또는 접두사 여러 개(배열, 그중 하나에 맞으면 통과). `llm.completion`이면 그 자신과 그 아래 전부, 끝의 `.`은 있어도 없어도 같음. 빈 배열은 검증 오류 |
+| `level`         | 이 수준 이상                                                                                                                                                            |
+| `actor`         | 행위 주체                                                                                                                                                               |
+| `correlationId` | 같은 묶음                                                                                                                                                               |
+| `replica`       | 외부 코어의 복제(`r0`, `r1`, …)                                                                                                                                         |
+| `text`          | summary 부분 일치                                                                                                                                                       |
+| `after`         | 커서 `<instanceId>:<seq>` 다음부터([events.md](events.md))                                                                                                              |
+| `limit`         | 기본 50, 상한 500                                                                                                                                                       |
 
 ## 2. 제어 락
 
@@ -86,23 +86,23 @@
 
 ## 3. REST — `/testbed/api`
 
-| 메서드·경로                            | 내용                                                 |
-| -------------------------------------- | ---------------------------------------------------- |
-| `GET /manifest`                        | §6                                                   |
-| `GET /status`                          | 코어 상태, 열린 Run, 락                              |
-| `GET /cores/:core/config`              | 설정 조회                                            |
-| `PATCH /cores/:core/config`            | 부분 패치. 응답에 `applied` 또는 `restart-required`  |
-| `POST /cores/:core/{start,stop,reset}` | `:core`를 `_all`로 쓰면 전체                         |
-| `POST /cores/:core/actions/:name`      | 코어 액션. 외부 코어는 `?replica=r1`로 복제 하나에만 |
-| `GET /cores/:core/log?replica=`        | `getCoreLog`. `replica`를 빼면 모든 복제             |
-| `POST /runs`                           | Run 시작                                             |
-| `POST /runs/current/end`               | Run 종료                                             |
-| `GET /runs` · `GET /runs/:id`          | 목록과 요약                                          |
-| `GET /runs/:id/export`                 | JSONL 스트림                                         |
-| `GET /events?…filter&after&limit`      | 조회(§1.2)                                           |
-| `GET /events/:id`                      | 전체 payload. `:id`는 이벤트 id                      |
-| `POST /wait` · `POST /check`           | §4와 같음                                            |
-| `POST /lease` · `DELETE /lease`        | 락 획득·해제(§2.2)                                   |
+| 메서드·경로                            | 내용                                                                 |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `GET /manifest`                        | §6                                                                   |
+| `GET /status`                          | 코어 상태, 열린 Run, 락                                              |
+| `GET /cores/:core/config`              | 설정 조회                                                            |
+| `PATCH /cores/:core/config`            | 부분 패치. 응답에 `applied` 또는 `restart-required`                  |
+| `POST /cores/:core/{start,stop,reset}` | `:core`를 `_all`로 쓰면 전체                                         |
+| `POST /cores/:core/actions/:name`      | 코어 액션. 외부 코어는 `?replica=r1`로 복제 하나에만                 |
+| `GET /cores/:core/log?replica=`        | `getCoreLog`. `replica`를 빼면 모든 복제                             |
+| `POST /runs`                           | Run 시작                                                             |
+| `POST /runs/current/end`               | Run 종료                                                             |
+| `GET /runs` · `GET /runs/:id`          | 목록과 요약                                                          |
+| `GET /runs/:id/export`                 | JSONL 스트림                                                         |
+| `GET /events?…filter&after&limit`      | 조회(§1.2). `kind`는 여러 번 줄 수 있음(`?kind=a&kind=b`, 그중 하나) |
+| `GET /events/:id`                      | 전체 payload. `:id`는 이벤트 id                                      |
+| `POST /wait` · `POST /check`           | §4와 같음                                                            |
+| `POST /lease` · `DELETE /lease`        | 락 획득·해제(§2.2)                                                   |
 
 - 오류는 보일러플레이트의 에러 엔벨로프(`src/shared/api/errors.ts`)를 따릅니다. 추가 코드:
 

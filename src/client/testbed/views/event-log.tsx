@@ -7,10 +7,16 @@
  * reset by an address that has not caught up yet),
  * following at the bottom, and the count the server's sampling left out.
  * A past Run is read over REST (`GET /events?runId=…`, page by page).
+ *
+ * A layout may place several (docs/testbed/dashboard.md §4): `fixed` sets
+ * conditions (their inputs are hidden), `state: 'local'` keeps the filter in
+ * the component instead of the address, `title` names the region.
  */
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import type { MessageKey } from '@shared/i18n';
 import { useSearchParams } from 'react-router';
 
 import { EVENT_LEVELS, type Actor, type TestbedEvent } from '@shared/testbed/events';
@@ -23,7 +29,16 @@ import { Select } from '../../ui/select';
 import { TextField } from '../../ui/text-field';
 import { useTestbed } from '../store/hooks';
 import { localTime } from './event-display';
-import { filterFromParams, filterToParams, selectLogEvents, type LogFilter } from './log-filter';
+import {
+  filterFromParams,
+  fixedFields,
+  mergeLogFilter,
+  nextLogFilter,
+  selectLogEvents,
+  withoutFixed,
+  type FixedLogFilter,
+  type LogFilter,
+} from './log-filter';
 import { useSelection } from './selection';
 import { atBottom, visibleRange } from './virtual';
 
@@ -33,11 +48,21 @@ const PAGE = 500;
 const MAX_PAST_EVENTS = 20_000;
 const ACTORS: readonly Actor[] = ['product', 'human', 'agent', 'ci', 'system'];
 
-async function pastRunEvents(runId: string): Promise<TestbedEvent[]> {
+async function pastRunEvents(
+  runId: string,
+  kind: string | readonly string[] | undefined,
+): Promise<TestbedEvent[]> {
+  // Several kinds go to REST as they are (`?kind=a&kind=b`); none possible: no call.
+  if (Array.isArray(kind) && kind.length === 0) return [];
   const all: TestbedEvent[] = [];
   let after: string | undefined;
   for (;;) {
-    const page = await testbedApi.events({ runId, limit: PAGE, ...(after ? { after } : {}) });
+    const page = await testbedApi.events({
+      runId,
+      limit: PAGE,
+      ...(kind === undefined ? {} : { kind: [kind].flat() }),
+      ...(after ? { after } : {}),
+    });
     all.push(...page.events);
     if (page.events.length < PAGE || all.length >= MAX_PAST_EVENTS || page.cursor === null) break;
     after = page.cursor;
@@ -91,10 +116,13 @@ function FilterText({
 function Filters({
   filter,
   set,
+  hidden,
 }: {
   filter: LogFilter;
   /** Merged into the address's current filter, not this render's `filter`. */
   set: (patch: Partial<LogFilter>) => void;
+  /** The fields a fixed condition takes over: no input for them. */
+  hidden: ReadonlySet<keyof LogFilter>;
 }) {
   const { t } = useI18n();
   const { status } = useTestbed();
@@ -105,59 +133,69 @@ function Filters({
   ].sort();
   return (
     <div className="tb-log__filters">
-      <Select
-        label={t('testbed.log.run')}
-        value={filter.run}
-        options={[
-          { value: 'current', label: t('testbed.log.runCurrent') },
-          { value: 'all', label: t('testbed.log.runAll') },
-          ...(runs.data ?? []).map((run) => ({
-            value: run.runId,
-            label: `${run.label} (${run.runId})`,
-          })),
-        ]}
-        onChange={(run) => set({ run })}
-        testId={TESTID.testbed.eventLog.filter('run')}
-      />
-      <Select
-        label={t('testbed.log.core')}
-        value={filter.core ?? ''}
-        options={[
-          any,
-          ...(status?.cores ?? []).map((core) => ({ value: core.id, label: core.id })),
-          { value: 'testbed', label: 'testbed' },
-        ]}
-        onChange={(core) => set({ core: core === '' ? undefined : core })}
-        testId={TESTID.testbed.eventLog.filter('core')}
-      />
-      <FilterText
-        label={t('testbed.log.kind')}
-        initial={filter.kind ?? ''}
-        placeholder="sample.data"
-        onChange={(kind) => set({ kind })}
-        testId={TESTID.testbed.eventLog.filter('kind')}
-      />
-      <Select
-        label={t('testbed.log.level')}
-        value={filter.level ?? ''}
-        options={[
-          any,
-          ...EVENT_LEVELS.map((level) => ({
-            value: level,
-            label: `≥ ${level}`,
-          })),
-        ]}
-        onChange={(level) => set({ level: level === '' ? undefined : level })}
-        testId={TESTID.testbed.eventLog.filter('level')}
-      />
-      <Select
-        label={t('testbed.log.actor')}
-        value={filter.actor ?? ''}
-        options={[any, ...ACTORS.map((actor) => ({ value: actor, label: actor }))]}
-        onChange={(actor) => set({ actor: actor === '' ? undefined : actor })}
-        testId={TESTID.testbed.eventLog.filter('actor')}
-      />
-      {(replicas.length > 0 || filter.replica !== undefined) && (
+      {!hidden.has('run') && (
+        <Select
+          label={t('testbed.log.run')}
+          value={filter.run}
+          options={[
+            { value: 'current', label: t('testbed.log.runCurrent') },
+            { value: 'all', label: t('testbed.log.runAll') },
+            ...(runs.data ?? []).map((run) => ({
+              value: run.runId,
+              label: `${run.label} (${run.runId})`,
+            })),
+          ]}
+          onChange={(run) => set({ run })}
+          testId={TESTID.testbed.eventLog.filter('run')}
+        />
+      )}
+      {!hidden.has('core') && (
+        <Select
+          label={t('testbed.log.core')}
+          value={filter.core ?? ''}
+          options={[
+            any,
+            ...(status?.cores ?? []).map((core) => ({ value: core.id, label: core.id })),
+            { value: 'testbed', label: 'testbed' },
+          ]}
+          onChange={(core) => set({ core: core === '' ? undefined : core })}
+          testId={TESTID.testbed.eventLog.filter('core')}
+        />
+      )}
+      {!hidden.has('kind') && (
+        <FilterText
+          label={t('testbed.log.kind')}
+          initial={filter.kind ?? ''}
+          placeholder="sample.data"
+          onChange={(kind) => set({ kind })}
+          testId={TESTID.testbed.eventLog.filter('kind')}
+        />
+      )}
+      {!hidden.has('level') && (
+        <Select
+          label={t('testbed.log.level')}
+          value={filter.level ?? ''}
+          options={[
+            any,
+            ...EVENT_LEVELS.map((level) => ({
+              value: level,
+              label: `≥ ${level}`,
+            })),
+          ]}
+          onChange={(level) => set({ level: level === '' ? undefined : level })}
+          testId={TESTID.testbed.eventLog.filter('level')}
+        />
+      )}
+      {!hidden.has('actor') && (
+        <Select
+          label={t('testbed.log.actor')}
+          value={filter.actor ?? ''}
+          options={[any, ...ACTORS.map((actor) => ({ value: actor, label: actor }))]}
+          onChange={(actor) => set({ actor: actor === '' ? undefined : actor })}
+          testId={TESTID.testbed.eventLog.filter('actor')}
+        />
+      )}
+      {!hidden.has('replica') && (replicas.length > 0 || filter.replica !== undefined) && (
         <Select
           label={t('testbed.log.replica')}
           value={filter.replica ?? ''}
@@ -176,18 +214,48 @@ function Filters({
   );
 }
 
-export function EventLog() {
+/** How many `state: 'url'` logs are on screen: more than one share one address. */
+let urlLogs = 0;
+
+/** @public (docs/testbed/dashboard.md §4) */
+export interface EventLogProps {
+  /** 고정 조건. 이 조건의 필터 칸은 숨기고, 화면의 필터와 함께 적용함 */
+  fixed?: FixedLogFilter;
+  /** 필터를 어디에 둘지. 'url'(기본): 주소에. 'local': 컴포넌트 안에만 */
+  state?: 'url' | 'local';
+  /** 영역 이름(aria-label). 한 화면에 로그가 둘 이상이면 필수 */
+  title?: MessageKey;
+}
+
+export function EventLog({ fixed, state = 'url', title }: EventLogProps = {}) {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const filter = filterFromParams(params);
+  const [local, setLocal] = useState<LogFilter>({ run: 'current' });
+  const screen = withoutFixed(state === 'url' ? filterFromParams(params) : local, fixed);
+  const filter = mergeLogFilter(screen, fixed);
+  const hidden = fixedFields(fixed);
   const { events, status, omitted } = useTestbed();
   const { selected, select } = useSelection();
   const openRunId = status?.run?.runId ?? null;
   const past = filter.run !== 'current' && filter.run !== 'all' && filter.run !== openRunId;
 
+  useEffect(() => {
+    if (state !== 'url') return;
+    urlLogs += 1;
+    if (urlLogs > 1 && process.env.NODE_ENV !== 'production') {
+      console.warn(
+        "EventLog: more than one state: 'url' log is on screen; they share one address. Give the others state: 'local'.",
+      );
+    }
+    return () => {
+      urlLogs -= 1;
+    };
+  }, [state]);
+
+  const pastKind = filter.kind;
   const pastEvents = useQuery({
-    queryKey: ['testbed', 'run-events', filter.run] as const,
-    queryFn: () => pastRunEvents(filter.run),
+    queryKey: ['testbed', 'run-events', filter.run, pastKind ?? null] as const,
+    queryFn: () => pastRunEvents(filter.run, pastKind),
     enabled: past,
     staleTime: Infinity,
   });
@@ -238,20 +306,32 @@ export function EventLog() {
     <div
       className={withReplica ? 'tb-log tb-log--replica' : 'tb-log'}
       data-testid={TESTID.testbed.eventLog.root}
+      {...(title === undefined ? {} : { role: 'region', 'aria-label': t(title) })}
     >
       <Filters
-        filter={filter}
-        set={(patch) =>
+        filter={screen}
+        hidden={hidden}
+        set={(patch) => {
+          if (state === 'local') {
+            setLocal((current) => nextLogFilter('local', current, patch, '').filter);
+            return;
+          }
           // From the address as it is now (window.location, not the router's
           // copy), so keys the router did not write (a layout's `?view=`) stay.
           setParams(
             () => {
-              const now = new URLSearchParams(window.location.search);
-              return filterToParams({ ...filterFromParams(now), ...patch }, now);
+              const now = window.location.search;
+              const next = nextLogFilter(
+                'url',
+                filterFromParams(new URLSearchParams(now)),
+                patch,
+                now,
+              );
+              return new URLSearchParams(next.search ?? '');
             },
             { replace: true },
-          )
-        }
+          );
+        }}
       />
       <div className="tb-log__meta muted" role="status">
         <span data-testid={TESTID.testbed.eventLog.count}>
@@ -277,7 +357,7 @@ export function EventLog() {
           ref={viewport}
           className="tb-log__viewport"
           role="list"
-          aria-label={t('testbed.tab.events')}
+          aria-label={t(title ?? 'testbed.tab.events')}
           onScroll={(event) => {
             const element = event.currentTarget;
             setScrollTop(element.scrollTop);

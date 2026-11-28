@@ -7,7 +7,7 @@
  * `src/client/testbed/cores/` that draws the shared widgets in another
  * arrangement, or one that wraps `defaultLayout`.
  */
-import { defaultLayout } from '../dashboard/default-layout';
 import type { DashboardLayout } from '../registry';
+import { defaultLayout } from '../widgets';
 
 export const layout: DashboardLayout = defaultLayout;

@@ -44,3 +44,42 @@ describe('no Math.random in cores', () => {
     ).toEqual([]);
   });
 });
+
+describe('layouts use the common dashboard through widgets.ts only', () => {
+  const restricted = '@typescript-eslint/no-restricted-imports';
+
+  test('a layout file importing ../views/event-log fails lint; widgets.ts and registry.ts pass', async () => {
+    const file = 'src/client/testbed/cores/try-layout.tsx';
+    expect(await ruleIds("export { EventLog } from '../views/event-log';\n", file)).toEqual([
+      restricted,
+    ]);
+    expect(await ruleIds("export { EventLog } from '../widgets';\n", file)).toEqual([]);
+    expect(await ruleIds("export type { DashboardLayout } from '../registry';\n", file)).toEqual(
+      [],
+    );
+  });
+
+  test('the client boundaries still hold there (server runtime code), and in the test layouts', async () => {
+    expect(
+      await ruleIds(
+        "export { CORES } from '../../../server/testbed/cores';\n",
+        'src/client/testbed/cores/try-layout.tsx',
+      ),
+    ).toEqual([restricted]);
+    expect(
+      await ruleIds(
+        "export { StatsPanel } from '../../../src/client/testbed/views/stats-panel';\n",
+        'e2e/fixtures/alt-layout/try.tsx',
+      ),
+    ).toEqual([restricted]);
+  });
+
+  test('the rest of the client is not limited this way', async () => {
+    expect(
+      await ruleIds(
+        "export { EventLog } from '../views/event-log';\n",
+        'src/client/testbed/dashboard/try.tsx',
+      ),
+    ).toEqual([]);
+  });
+});

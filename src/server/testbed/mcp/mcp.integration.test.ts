@@ -218,6 +218,31 @@ describe('testbed_info', () => {
   });
 });
 
+describe('several kind prefixes', () => {
+  test('query_events and check take kind as an array (any of them); a single kind as before', async () => {
+    const { connect } = await startTestbed();
+    const agent = await connect('m17-agent');
+    await agent.call('start_run', { label: 'kinds' });
+    const queried = await agent.call<{ events: EventLine[] }>('query_events', {
+      kind: ['testbed.core', 'testbed.run'],
+    });
+    expect(new Set(queried.events.map((line) => line.kind))).toEqual(
+      new Set(['testbed.core.state', 'testbed.run.started']),
+    );
+    // check looks at the open Run: its start is there, the other prefix matches nothing.
+    const checked = await agent.call<{ pass: boolean; matched: number }>('check', {
+      filter: { kind: ['testbed.run.started', 'nothing.here'] },
+      expect: { count: '==1' },
+    });
+    expect(checked).toMatchObject({ pass: true, matched: 1 });
+    const single = await agent.call<{ events: EventLine[] }>('query_events', {
+      kind: 'testbed.run',
+    });
+    expect(single.events.map((line) => line.kind)).toEqual(['testbed.run.started']);
+    await agent.fail('query_events', { kind: [] }, 'VALIDATION_ERROR');
+  });
+});
+
 describe('a test session', () => {
   test('start_run takes the lease; wait_for, check and end_run see the echo', async () => {
     const { connect, tcp, events, lastCursor } = await startTestbed();

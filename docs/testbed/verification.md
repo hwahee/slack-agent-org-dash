@@ -126,6 +126,7 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
 - 외부 코어 시험(9번, `e2e/external-core.e2e.ts`)은 Python 예제 코어가 필요합니다. `python3`(3.11 이상)이 있으면 `bun run test:ui`가 두 번째 인스턴스를 `TESTBED_EXAMPLE_CORES=py-echo PY_ECHO_REPLICAS=2`로 띄우고 주소를 `TESTBED_UI_PY_URL`로 넘깁니다. 없으면 9번은 건너뛰고(이유는 `TESTBED_UI_PYTHON_MISSING`), `TESTBED_REQUIRE_PYTHON=1`이면 실패합니다.
 - CI(`ci.yml`의 `ci` job): 스모크 뒤에 `bunx playwright install --with-deps chromium`과 `TESTBED_REQUIRE_PYTHON=1 bun run test:ui`. 실패하면 `playwright-report/`와 `test-results/`(실패 화면 캡처)를 아티팩트로 올립니다.
 - **시험 변형 인스턴스**: `bun run test:ui`는 기본 인스턴스와 함께 시험 변형 서버(`e2e/fixtures/server.ts`, `FIXTURE_LAYOUT`·`FIXTURE_CORES`)를 띄웁니다. 지금은 시험용 배치(`alt`, 샘플 코어)이고 주소는 `TESTBED_UI_ALT_URL`, Playwright 프로젝트는 `alt-layout`(`e2e/fixtures/alt-layout/*.e2e.ts`)입니다. 기본 인스턴스의 시험은 프로젝트 `chromium`입니다. `bun run test:ui -- --project alt-layout`처럼 골라 돌립니다. 헬퍼는 `onInstance(url)`로 대상 인스턴스를 바꿉니다.
+- 관찰 코어 인스턴스(`FIXTURE_CORES=observer`, 기본 배치, `OBSERVER_TICK_MS=300`, 주소 `TESTBED_UI_OBSERVER_URL`, 프로젝트 `observer`): 이벤트 없이 바뀌는 값이 화면에 따라오는지 봅니다.
 - 샘플 코어를 가정하는 시험(`e2e/dashboard.e2e.ts`)은 매니페스트에 `sample`이 없으면(테스트베드가 `CORES`에서 뺐을 때) 이유를 출력하고 건너뜁니다(M19에서 계약 시험과 샘플 코어 시험으로 다시 씀).
 - **다운스트림 흉내**(`bun run test:downstream`, `src/server/testbed/downstream.integration.test.ts`): 이 작업 트리를 임시 사본으로 복사해 `package.json`의 `name`을 `testbed-demo`로, `PORT_BLOCK`을 `40990`으로, `CORES`를 관찰 코어 하나로 바꾼 뒤 `bun test`(Python 시험 제외: `TESTBED_SKIP_PYTHON=1`), `bun run testbed:smoke`, `bun run test:ui`가 통과하는지 봅니다. 몇 분 걸리므로 `TESTBED_DOWNSTREAM=1`일 때만 돌고(UI는 `TESTBED_DOWNSTREAM_UI=1`), CI가 돌립니다.
 

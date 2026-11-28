@@ -41,5 +41,17 @@ export default defineConfig({
           : { baseURL: process.env.TESTBED_UI_ALT_URL }),
       },
     },
+    {
+      // The observer core only, default layout (docs/spec.md §11 M18).
+      name: 'observer',
+      testMatch: /e2e\/fixtures\/observer\/.+\.e2e\.ts$/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 1000 },
+        ...(process.env.TESTBED_UI_OBSERVER_URL === undefined
+          ? {}
+          : { baseURL: process.env.TESTBED_UI_OBSERVER_URL }),
+      },
+    },
   ],
 });

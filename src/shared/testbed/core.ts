@@ -16,6 +16,13 @@ export interface CoreEndpoint {
 }
 
 /** One process of an external core (docs/testbed/external-core-protocol.md §6, §8). */
+/**
+ * A core's current values that are not counts (a state name, "since when" as
+ * a UTC ISO time…). "What is true now" belongs here, not in events, which are
+ * a record and can leave the ring buffer (docs/testbed/core-contract.md §3).
+ */
+export type CoreSummary = Record<string, string | number | boolean | null>;
+
 export interface ReplicaStatus {
   id: string;
   state: CoreState;
@@ -26,6 +33,7 @@ export interface ReplicaStatus {
   /** How long the last `status` ping took. */
   lastPingMs?: number;
   counters: Record<string, number>;
+  summary?: CoreSummary;
   endpoints: CoreEndpoint[];
 }
 
@@ -41,6 +49,8 @@ export interface CoreStatus {
   detail?: string;
   endpoints: CoreEndpoint[];
   counters: Record<string, number>;
+  /** Current values that are not counts; an external core with one replica: that replica's. */
+  summary?: CoreSummary;
   /** An external core (a process of its own). */
   external?: true;
   /** An external core's replicas; `state`, `counters` and `endpoints` above sum them up. */

@@ -194,12 +194,14 @@
 
 ## 5. WS — `/testbed/ws`
 
-- 대시보드 전용입니다. 연결하면 `snapshot`(상태 + 최근 이벤트)을 받고, 이후 `event`, `status`, `lease` 증분을 받습니다.
+- 대시보드 전용입니다. 연결하면 `snapshot`(상태 + 최근 이벤트)을 받고, 이후 `event`, `status`, `cores`, `lease` 증분을 받습니다.
 - 조작은 WS로 보내지 않습니다. 대시보드의 조작은 REST로 합니다.
 - 메시지(`TestbedSocketMessage`, `src/shared/testbed/control.ts`)
   - `{ type: 'snapshot', status, events }` — 연결 직후 한 번. `events`는 링버퍼의 최근 200건
   - `{ type: 'event', events, omitted }` — 100ms마다 묶어 보냄
-  - `{ type: 'status', status }` — 코어 상태 변화, Run 시작·종료 때. 코어 이벤트(데이터면 트래픽)가 있으면 카운터가 바뀌므로 최대 1초에 한 번 더 보냅니다. 외부 코어의 카운터·엔드포인트는 프로세스에서 읽어 오므로, 그 코어의 이벤트가 오면 glue가 그 복제의 `status`를 곧(최대 250ms마다) 다시 읽고, 값이 바뀌었으면 같은 규칙으로 보냅니다
+  - `{ type: 'status', status }` — 코어 상태 변화, Run 시작·종료 때
+  - `{ type: 'cores', cores }` — **주기적 status 푸시**. WS 연결이 하나라도 있는 동안 1초마다 모든 코어의 `status()`를 보고, 직전에 보낸 것과 `state`·`detail`·`counters`·`summary`·복제 상태 중 하나라도 다른 코어만 보냅니다. 이벤트 없이 바뀌는 값(타이머, 다른 프로그램이 쓰는 파일)과 데이터면 트래픽의 카운터가 이것으로 갑니다. `status` 메시지도 "보낸 것"으로 셈하므로 둘이 같은 값을 두 번 보내지 않습니다. 연결이 없으면 돌지 않습니다(`status()`를 부르지 않음). 코어 `status()`가 던지면 그 코어는 건너뛰고 서버 로그에 `warn`(같은 코어는 1분에 한 번)을 남깁니다. 외부 코어의 status는 glue가 가진 마지막 응답 확인의 값이라 `pingIntervalMs`(기본 5초)마다만 바뀝니다(그 코어의 이벤트가 오면 glue가 그 복제의 `status`를 곧, 최대 250ms마다 다시 읽음). 대시보드 스토어는 받은 코어를 id로 바꿔 넣습니다
+  - MCP `testbed_info`와 REST `GET /status`는 원래부터 부를 때의 값을 줍니다
   - `{ type: 'lease', lease }` — 락 획득·해제·만료 때
   - `status`와 `lease`는 그 변화를 알린 이벤트가 나간 뒤, 같은 틱이 끝날 때 상태를 읽어 보냅니다. `testbed.run.ended`는 Run이 아직 열린 채로 발행되므로, 바로 읽으면 닫힌 Run이 열린 것으로 보이기 때문입니다. 한 틱에 둘 다 있으면 `status`(락 포함) 하나만 보냅니다.
 - 표본화: 1초 안에 200건을 넘으면 그 뒤로는 10건 중 1건만 보내고, 나머지 건수를 `omitted`에 담습니다. 링버퍼와 Run 저장소에는 모두 남습니다.

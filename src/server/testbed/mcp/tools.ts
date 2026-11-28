@@ -36,6 +36,7 @@ import {
   eventLineText,
   leaseText,
   runText,
+  summaryText,
 } from './format';
 
 const ALL_CORES = '_all';
@@ -132,6 +133,7 @@ function commonTools(control: ControlService): McpTool[] {
             state: core.state,
             endpoints: core.endpoints,
             actions: core.actions.map((action) => action.name),
+            ...(core.summary === undefined ? {} : { summary: core.summary }),
             ...(core.external
               ? {
                   external: true,
@@ -147,9 +149,10 @@ function commonTools(control: ControlService): McpTool[] {
         });
         const lines = [
           `${manifest.name} ${manifest.version} (instance ${manifest.instanceId})`,
-          ...status.cores.map((core) =>
+          ...status.cores.flatMap((core) => [
             coreText(core, cores.find((entry) => entry.id === core.id)?.actions ?? []),
-          ),
+            ...(core.summary === undefined ? [] : [summaryText(core.summary)]),
+          ]),
           runText(status.run),
           leaseText(status.lease),
         ];

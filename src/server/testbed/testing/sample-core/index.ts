@@ -49,6 +49,8 @@ export class SampleCore implements CoreInstance {
   private readonly open = new Map<SampleSocket, Connection>();
   private nextConn = 1;
   private counters = { connectionsOpen: 0, connectionsTotal: 0, bytesIn: 0, bytesOut: 0 };
+  /** When the last connection was accepted (UTC ISO), `null` before any. */
+  private lastConnectionAt: string | null = null;
 
   constructor(private readonly ctx: CoreContext<SampleConfig>) {}
 
@@ -94,6 +96,7 @@ export class SampleCore implements CoreInstance {
     this.closeAll('server');
     this.nextConn = 1;
     this.counters = { connectionsOpen: 0, connectionsTotal: 0, bytesIn: 0, bytesOut: 0 };
+    this.lastConnectionAt = null;
     return Promise.resolve();
   }
 
@@ -111,6 +114,7 @@ export class SampleCore implements CoreInstance {
     return {
       endpoints: [{ name: 'echo', protocol: 'tcp', url: `tcp://${this.ctx.publicHost}:${port}` }],
       counters: { ...this.counters },
+      summary: { lastConnectionAt: this.lastConnectionAt },
     };
   }
 
@@ -155,6 +159,7 @@ export class SampleCore implements CoreInstance {
     this.open.set(socket, conn);
     this.counters.connectionsOpen += 1;
     this.counters.connectionsTotal += 1;
+    this.lastConnectionAt = new Date().toISOString();
     this.emit(
       'sample.connection.opened',
       { connId: conn.id, remote },

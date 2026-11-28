@@ -61,7 +61,7 @@ defineExternalCore({
 | `start`       | `{}`                                                                                  | `{}`                                                                             |
 | `stop`        | `{}`                                                                                  | `{}`                                                                             |
 | `reset`       | `{}`                                                                                  | `{}`                                                                             |
-| `status`      | `{}`                                                                                  | `{ state, detail?, endpoints, counters }`                                        |
+| `status`      | `{}`                                                                                  | `{ state, detail?, endpoints, counters, summary? }`                              |
 | `action`      | `{ name, input, caller }`                                                             | 액션의 출력                                                                      |
 | `runChanged`  | `{ runId \| null, seed }`                                                             | `{}`                                                                             |
 | `shutdown`    | `{}`                                                                                  | `{}`. 응답한 뒤 코어가 스스로 종료                                               |
@@ -133,6 +133,7 @@ stop → (프로세스는 살아 있음) → start …
 
 복제마다 따로 감시합니다.
 
+- `status` 응답의 `summary`(선택, 빈 객체 허용)는 숫자가 아닌 지금 값(상태 이름, UTC ISO 시각 등, 값은 문자열·숫자·불리언·null)입니다([core-contract.md](core-contract.md) §3). glue는 마지막 응답 확인의 값을 갖고 있으므로, 외부 코어의 status(`summary` 포함)는 `pingIntervalMs`(기본 5초)마다만 바뀝니다(그 코어의 이벤트가 오면 곧 다시 읽음). Python 어댑터의 `Core.status()` 기본값은 `summary: {}`이고, `py-echo`는 `lastConnectionAt`을 냅니다.
 - **응답 확인**: `pingIntervalMs`마다 `status`를 보냅니다. `pingTimeoutMs` 안에 응답이 없으면 놓친 것으로 셉니다. 연속 3번 놓치면 `testbed.core.process.unresponsive`를 남기고 프로세스를 강제 종료(SIGKILL)한 뒤 비정상 종료로 처리합니다.
 - **비정상 종료**: 서버가 요청하지 않았는데 프로세스가 끝나면 `testbed.core.process.exited`(종료 코드, 시그널, stderr 마지막 20줄)를 남기고 복제를 `error`로 둡니다. 그 복제에 걸려 있던 요청은 `CORE_ERROR`(`details.coreCode: 'EXITED'`)로 실패합니다.
 - **재시작**: `restart: 'on-failure'`면 1초부터 2배씩, 최대 30초 간격으로 다시 띄웁니다(`testbed.core.process.restarting`에 시도 횟수와 대기 시간). 다시 띄우면 `initialize` → `applyConfig` → 종료 전 상태가 `running`이었으면 `start`까지 합니다.

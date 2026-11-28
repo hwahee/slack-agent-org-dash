@@ -2,7 +2,7 @@
  * What the control plane answers with, as the dashboard reads it
  * (docs/testbed/control-plane.md §3, §5, §6).
  */
-import type { CoreEndpoint, CoreKind, CoreState, CoreStatus, FaultKind } from './core';
+import type { CoreEndpoint, CoreKind, CoreState, CoreStatus, CoreSummary, FaultKind } from './core';
 import type { TestbedEvent } from './events';
 import type { LeaseView } from './lease';
 import type { RunMeta } from './runs';
@@ -33,6 +33,8 @@ export interface TestbedManifest {
     /** The configured replica count (1 for in-proc cores). */
     replicas: number;
     endpoints: CoreEndpoint[];
+    /** The core's current values that are not counts (`status().summary`), when it has any. */
+    summary?: CoreSummary;
     actions: {
       name: string;
       title: string;
@@ -63,4 +65,6 @@ export type TestbedSocketMessage =
   | { type: 'snapshot'; status: TestbedStatus; events: TestbedEvent[] }
   | { type: 'event'; events: TestbedEvent[]; omitted: number }
   | { type: 'status'; status: TestbedStatus }
+  /** The cores whose status changed since it last went out (the periodic push). */
+  | { type: 'cores'; cores: CoreStatus[] }
   | { type: 'lease'; lease: LeaseView | null };

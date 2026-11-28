@@ -60,6 +60,12 @@ async function start(
 const testbed = await start(undefined, { setup: true });
 // The test layout (`e2e/fixtures/alt-layout`) with the sample core.
 const alt = await startVariant({ FIXTURE_LAYOUT: 'alt', FIXTURE_CORES: 'sample' });
+// The observer core only (no data plane, values that change without events), default layout.
+const observer = await startVariant({
+  FIXTURE_LAYOUT: 'default',
+  FIXTURE_CORES: 'observer',
+  OBSERVER_TICK_MS: '300',
+});
 const missing = missingPython();
 const python =
   missing === undefined
@@ -71,6 +77,7 @@ const child = Bun.spawn(['bunx', 'playwright', 'test', ...Bun.argv.slice(2)], {
     ...process.env,
     TESTBED_UI_URL: testbed.url,
     TESTBED_UI_ALT_URL: alt.url,
+    TESTBED_UI_OBSERVER_URL: observer.url,
     ...(python === undefined ? {} : { TESTBED_UI_PY_URL: python.url }),
     ...(missing === undefined ? {} : { TESTBED_UI_PYTHON_MISSING: missing }),
   },

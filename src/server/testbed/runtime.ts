@@ -27,6 +27,7 @@ export interface TestbedRuntime {
   store: RunStore;
   runs: RunManager;
   host: CoreHost;
+  log: Logger;
 }
 
 export async function createTestbedRuntime(options: {
@@ -60,7 +61,7 @@ export async function createTestbedRuntime(options: {
     ...(externalTiming === undefined ? {} : { externalTiming }),
   });
   for (const core of [...cores, ...exampleCores(config.exampleCores)]) host.register(core);
-  return { bus, store, runs, host };
+  return { bus, store, runs, host, log };
 }
 
 /**
@@ -82,7 +83,7 @@ export function createControlPlane(
     runStore: config.runStore,
     publicUrl: config.publicUrl,
   });
-  const hub = new TestbedSocketHub(control, rt.bus);
+  const hub = new TestbedSocketHub(control, rt.bus, rt.log);
   const auth = {
     server,
     ...(config.controlToken === undefined ? {} : { controlToken: config.controlToken }),

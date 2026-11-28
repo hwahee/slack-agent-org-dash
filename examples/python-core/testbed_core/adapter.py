@@ -127,8 +127,13 @@ class Core:
         return "applied"
 
     def status(self) -> JsonObject:
-        """`{ endpoints: [{ name, protocol, url }], counters: { … } }`."""
-        return {"endpoints": [], "counters": {}}
+        """`{ endpoints: [{ name, protocol, url }], counters: { … }, summary?: { … } }`.
+
+        `summary` (optional, may be empty) holds current values that are not
+        counts — a state name, "since when" as a UTC ISO time — with string,
+        number, bool or None values (protocol §4).
+        """
+        return {"endpoints": [], "counters": {}, "summary": {}}
 
 
 @dataclass

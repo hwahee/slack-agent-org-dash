@@ -55,6 +55,8 @@ export {
   useLease,
   useCanOperate,
   useTestbedEvents,
+  useCoreStatus,
+  useLatestEvent,
 } from './store/hooks';
 /** @public */
 export { testbedApi } from '../api/endpoints';

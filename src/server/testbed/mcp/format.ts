@@ -57,6 +57,12 @@ export function coreLogText(log: CoreLog): string {
     .join('\n');
 }
 
+/** A core's summary under its line: `  summary: lastConnectionAt=2026-…Z, mode=idle`. */
+export function summaryText(summary: Record<string, string | number | boolean | null>): string {
+  const pairs = Object.entries(summary).map(([key, value]) => `${key}=${String(value)}`);
+  return `  summary: ${pairs.length === 0 ? '(empty)' : pairs.join(', ')}`;
+}
+
 export function runText(run: RunMeta | null): string {
   return run === null
     ? 'Run: 없음'

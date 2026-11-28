@@ -28,6 +28,17 @@ defineExternalCore({
 ```
 
 - 설정 스키마, 기본 설정, 액션, 결함 종류는 선언하지 않습니다. 프로세스가 `initialize` 응답으로 알립니다(§4.1).
+- **전송** `transport`: `'stdio'`(기본, glue가 `command`를 띄움, §7.1) 또는 `'worker'`(워커가 스스로 떠서 `/testbed/workers`에 붙음, §7.2). `worker`면 `command`·`env`를 쓰지 않습니다(있으면 선언 오류).
+
+  ```ts
+  defineExternalCore({
+    id: 'py-echo-remote',
+    kind: 'passive',
+    title: 'Python TCP echo (워커)',
+    transport: 'worker',
+  });
+  ```
+
 - **프로세스에 넘기는 환경 변수**: `PATH`, `HOME`, `LANG`, `TZ`, 코어 접두사 변수(`<CORE_ID>_*` — id를 대문자로, `-`를 `_`로. 예: `PY_ECHO_PORT`), 선언의 `env`만 넘깁니다. `TESTBED_CONTROL_TOKEN` 같은 제어면 비밀값은 넘기지 않습니다.
 
 ### 2.1 glue가 붙이는 설정 필드
@@ -43,6 +54,8 @@ defineExternalCore({
 | `pingTimeoutMs`    | int                         | `3000`       | 100–30000   | –                        | 아니오      |
 | `requestTimeoutMs` | int                         | `30000`      | 1000–300000 | –                        | 아니오      |
 | `shutdownGraceMs`  | int                         | `5000`       | 0–60000     | –                        | 아니오      |
+
+워커 코어는 `restart`·`maxRestarts`를 쓰지 않습니다(설정에 있어도 무시). `replicas`는 띄울 프로세스 수가 아니라 기다릴 자리 수입니다(§7.2).
 
 `autoStart`, `eventLevel`, `faults`는 in-proc 코어와 같은 공통 필드이고, 코어의 스키마에 들어 있어야 합니다(참조 어댑터가 넣어 줌).
 
@@ -120,38 +133,85 @@ stop → (프로세스는 살아 있음) → start …
 - **카운터**: 전체 카운터는 복제 카운터의 합입니다. 엔드포인트는 복제마다 따로 나열하고 `replica`를 붙입니다.
 - `start`·`stop`·`reset`·`applyConfig`·`runChanged`는 모든 복제에 보냅니다.
 - **액션**: 입력에 `replica`(예: `"r1"`)를 주면 그 복제에만, 없으면 모두에 보냅니다. 모두에 보낼 때 `replicas`가 1이면 출력을 그대로, 2 이상이면 `{ r0: 출력, r1: 출력, … }`으로 돌려줍니다. 한 복제라도 실패하면 그 복제의 자리에 `{ error: { code, message } }`를 담고, 전체 호출은 성공으로 봅니다. 없는 복제를 지정하면 `VALIDATION_ERROR`입니다.
-- `replicas`를 바꾸면 `restart-required`이고, 다음 `stop` → `start`에서 프로세스를 늘리거나(새로 띄워 `initialize`) 줄입니다(뒤 번호부터 `shutdown`).
+- `replicas`를 바꾸면 `restart-required`이고, 다음 `stop` → `start`에서 프로세스를 늘리거나(새로 띄워 `initialize`) 줄입니다(뒤 번호부터 `shutdown`). 워커 코어는 자리를 늘리거나(새 자리는 `idle`로 워커를 기다림) 줄입니다(뒤 번호 자리의 워커에 `shutdown`, `shutdownGraceMs` 뒤 4410으로 닫기).
 
 ## 7. 전송
 
-- **로컬 자식 프로세스 (P4)**: stdio. 작업 디렉터리는 저장소 루트입니다.
-  - stdout은 프로토콜 전용입니다. JSON-RPC가 아닌 줄이나 1 MiB를 넘는 줄은 버리고 `warn` 로그를 남깁니다.
-  - stderr는 줄마다 `info` 로그로 흘려보내고, 복제마다 최근 50줄을 메모리에 둡니다(가림 적용). 대시보드와 종료 이벤트가 이것을 보여 줍니다.
-- **원격 워커와 docker compose 코어 (P5)**: 같은 메시지를 WebSocket `/testbed/workers`로 주고받습니다. 연결은 워커가 glue로 겁니다. 워커는 연결 직후 `{ coreId, replicaId }`로 자신을 알리고, glue가 `initialize`를 보냅니다. `TESTBED_CONTROL_TOKEN`이 있으면 워커도 Bearer를 보냅니다.
+메시지(요청·알림·오류·seed·결함 판정)는 두 전송에서 같습니다. 제어 서비스·REST·MCP·대시보드는 전송을 따로 다루지 않고, 매니페스트의 `transport`(`'stdio'` | `'worker'`)로만 구별합니다.
+
+### 7.1 로컬 자식 프로세스 (stdio, P4)
+
+- glue가 `command`를 저장소 루트에서 띄웁니다.
+- stdout은 프로토콜 전용입니다. JSON-RPC가 아닌 줄이나 1 MiB를 넘는 줄은 버리고 `warn` 로그를 남깁니다.
+- stderr는 줄마다 `info` 로그로 흘려보내고, 복제마다 최근 50줄을 메모리에 둡니다(가림 적용). 대시보드, `get_core_log`, 종료 이벤트가 이것을 보여 줍니다.
+
+### 7.2 원격 워커 (WebSocket, P5)
+
+워커(다른 머신, 컨테이너 포함)가 스스로 떠서 glue에 붙습니다. 재접속은 워커 쪽 책임입니다.
+
+- **엔드포인트**: `GET /testbed/workers`(WebSocket 업그레이드). 제어면 REST·MCP와 같은 HTTP 서버입니다.
+- **인증**: `TESTBED_CONTROL_TOKEN`이 있으면 업그레이드 요청에 `Authorization: Bearer <token>`이 필요합니다(없거나 틀리면 HTTP 401, 업그레이드하지 않음). 토큰이 없으면 **루프백 주소(127.0.0.0/8, ::1)에서 프록시를 거치지 않고(`X-Forwarded-For` 없음) 온 연결만** 받고 나머지는 HTTP 403입니다. 같은 머신 밖(로컬 docker compose 포함)에서 붙어야 하면 토큰을 설정합니다. HTTP 거절도 `testbed.core.worker.rejected`(코드 401·403)로 남깁니다.
+- **프레이밍**: WebSocket 텍스트 프레임 하나에 JSON-RPC 메시지 하나. 최대 1 MiB(넘으면 닫기 코드 1009). JSON-RPC가 아닌 메시지는 버리고 `warn` 로그를 남깁니다.
+- **연결 순서**
+
+  ```
+  워커 → glue  hello { protocolVersion, coreId, replicaId?, worker: { name, host } }   (알림, 연결 후 5초 안)
+  glue        자리 배정: replicaId를 주면 그 자리, 없으면 살아 있는 워커가 없는 가장 앞 자리
+  glue → 워커  initialize { …, replicaId, replicaIndex, replicas, seed, runId }        (이후는 stdio와 같음)
+               applyConfig → [그 코어가 running이어야 하면] start
+  ```
+
+- **닫기 코드**: 거절은 WebSocket 닫기 코드와 사유 문장(123바이트까지)으로 합니다. 거절마다 `testbed.core.worker.rejected`(warn, `remoteAddress`, 코드, 사유)를 남깁니다.
+
+  | 코드 | 언제                                                                                                                                    | 워커가 할 일        |
+  | ---- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+  | 4400 | 첫 메시지가 `hello`가 아님, 5초 안에 `hello`가 없음, `protocolVersion`이 다름, `hello`의 필드가 틀림, `initialize` 응답을 glue가 거절함 | 고친 뒤 다시        |
+  | 4404 | 그런 코어가 없거나 `transport: 'worker'`가 아님                                                                                         | 고친 뒤 다시        |
+  | 4408 | 응답 확인을 연속 3번 놓침(거절이 아님, 그 자리는 `disconnected`)                                                                        | 다시 붙어도 됨      |
+  | 4409 | 지정한 자리에 이미 살아 있는 워커가 있음 / 그런 자리가 없음 / 빈 자리가 없음                                                            | 기다렸다 다시       |
+  | 4410 | 서버 종료 또는 `replicas`를 줄여 그 자리가 없어짐                                                                                       | **재접속하지 않음** |
+
+- **자리와 상태**
+  - 부팅 때 자리 `replicas`개를 만들고 모두 `idle`(`detail: 'waiting for worker'`)로 둡니다. 전체 상태 규칙(§6)은 그대로이므로, 자리가 모두 차서 `running`이 되어야 전체가 `running`입니다.
+  - 첫 워커의 `initialize` 응답이 그 코어의 스키마·기본 설정·액션·결함 종류가 됩니다. 그 뒤 워커의 응답이 다르면 그 워커를 4400으로 닫습니다(stdio의 "복제 응답이 다름"과 같은 규칙).
+  - 워커가 붙기 전에는 설정 스키마를 모르므로, 매니페스트의 `configSchema`는 빈 객체, `actions`는 빈 목록, `state`는 `idle`입니다. 코어 필드의 설정 패치는 `CORE_NOT_RUNNING`("워커가 아직 붙지 않음")입니다. glue 필드(§2.1)는 바꿀 수 있습니다.
+  - `start`·`stop`·`reset`은 붙어 있는 워커에 보냅니다. 비어 있는 자리는 마지막 `start`/`stop`을 기억했다가 워커가 붙으면 맞춥니다(아직 둘 다 없으면 설정의 `autoStart`).
+- **끊김과 재접속**
+  - 연결이 끊기거나 응답 확인을 연속 3번 놓치면(`unresponsive`, 4408로 닫음) 그 자리를 `error`(`detail: 'disconnected'`)로 두고 `testbed.core.worker.disconnected`를 남깁니다. 걸려 있던 요청은 `CORE_ERROR`(`details.coreCode: 'DISCONNECTED'`)로 실패합니다. 프로세스 재시작은 하지 않습니다.
+  - 같은 자리로 다시 붙으면 `initialize` → `applyConfig` → 그 코어가 `running`이어야 하면 `start`까지 합니다.
+  - 자리가 끊긴 채 `TESTBED_WORKER_GRACE_SEC`(기본 30초)를 넘기면 `testbed.core.worker.missing`(warn)을 한 번 남깁니다. 자리는 그대로 기다립니다.
+- **로그**: 워커의 `log` 알림을 자리마다 최근 50건 보관합니다(가림 적용, `<level>: <msg>`). `get_core_log`가 이것을 돌려줍니다.
+- **이벤트 시각**: 워커가 보낸 이벤트의 `ts`는 glue가 받은 시각입니다(워커 시계에 기대지 않음). `latencyMs`는 워커가 잰 값 그대로입니다.
+- **데이터면 주소**: 워커가 `status`의 `endpoints`로 자기 주소를 알립니다. glue는 고치지 않습니다.
 
 ## 8. 감시 (supervisor)
 
 복제마다 따로 감시합니다.
 
 - `status` 응답의 `summary`(선택, 빈 객체 허용)는 숫자가 아닌 지금 값(상태 이름, UTC ISO 시각 등, 값은 문자열·숫자·불리언·null)입니다([core-contract.md](core-contract.md) §3). glue는 마지막 응답 확인의 값을 갖고 있으므로, 외부 코어의 status(`summary` 포함)는 `pingIntervalMs`(기본 5초)마다만 바뀝니다(그 코어의 이벤트가 오면 곧 다시 읽음). Python 어댑터의 `Core.status()` 기본값은 `summary: {}`이고, `py-echo`는 `lastConnectionAt`을 냅니다.
-- **응답 확인**: `pingIntervalMs`마다 `status`를 보냅니다. `pingTimeoutMs` 안에 응답이 없으면 놓친 것으로 셉니다. 연속 3번 놓치면 `testbed.core.process.unresponsive`를 남기고 프로세스를 강제 종료(SIGKILL)한 뒤 비정상 종료로 처리합니다.
+- **응답 확인**: `pingIntervalMs`마다 `status`를 보냅니다. `pingTimeoutMs` 안에 응답이 없으면 놓친 것으로 셉니다. 연속 3번 놓치면 `testbed.core.process.unresponsive`를 남기고 프로세스를 강제 종료(SIGKILL)한 뒤 비정상 종료로 처리합니다. 워커는 연결을 4408로 닫고 그 자리를 `disconnected`로 둡니다(§7.2).
 - **비정상 종료**: 서버가 요청하지 않았는데 프로세스가 끝나면 `testbed.core.process.exited`(종료 코드, 시그널, stderr 마지막 20줄)를 남기고 복제를 `error`로 둡니다. 그 복제에 걸려 있던 요청은 `CORE_ERROR`(`details.coreCode: 'EXITED'`)로 실패합니다.
 - **재시작**: `restart: 'on-failure'`면 1초부터 2배씩, 최대 30초 간격으로 다시 띄웁니다(`testbed.core.process.restarting`에 시도 횟수와 대기 시간). 다시 띄우면 `initialize` → `applyConfig` → 종료 전 상태가 `running`이었으면 `start`까지 합니다.
   - 재시작 횟수는 복제가 60초 동안 문제없이 `running`이면 0으로 돌아갑니다.
   - `maxRestarts`를 넘으면 더 띄우지 않고 `error`(`detail: 'restart limit reached'`)로 둡니다. 사람이나 에이전트가 `start`를 부르면 횟수를 0으로 하고 다시 띄웁니다.
   - `restart: 'never'`면 `error`로 두고, `start`를 부르면 다시 띄웁니다.
 - **종료**: 서버 종료 때는 보일러플레이트의 graceful shutdown 흐름 안에서, 모든 코어를 `stop`한 뒤 복제마다 `shutdown`을 보냅니다. `shutdownGraceMs` 뒤에도 살아 있으면 SIGTERM, 다시 `shutdownGraceMs` 뒤 SIGKILL입니다. 서버가 끝난 뒤 남는 자식 프로세스는 없어야 합니다.
+- **워커 코어의 차이**: 비정상 종료·재시작·`restart`·`maxRestarts`가 없습니다. 끊기면 자리를 비우고 워커가 다시 붙기를 기다립니다(§7.2). 종료는 `shutdown` → `shutdownGraceMs` 뒤 4410으로 닫기입니다. `hello`를 보내지 않은 연결도 서버 종료 때 4410으로 닫습니다.
 
 ### 8.1 예약된 이벤트
 
-| kind                                | level | 언제                       |
-| ----------------------------------- | ----- | -------------------------- |
-| `testbed.core.process.spawned`      | info  | 프로세스를 띄움(pid, 명령) |
-| `testbed.core.process.exited`       | warn  | 서버가 요청하지 않은 종료  |
-| `testbed.core.process.restarting`   | warn  | 재시작 대기 시작           |
-| `testbed.core.process.unresponsive` | warn  | 응답 확인을 연속 3번 놓침  |
+| kind                                | level | 언제                                                                                     |
+| ----------------------------------- | ----- | ---------------------------------------------------------------------------------------- |
+| `testbed.core.process.spawned`      | info  | 프로세스를 띄움(pid, 명령)                                                               |
+| `testbed.core.process.exited`       | warn  | 서버가 요청하지 않은 종료                                                                |
+| `testbed.core.process.restarting`   | warn  | 재시작 대기 시작                                                                         |
+| `testbed.core.process.unresponsive` | warn  | 응답 확인을 연속 3번 놓침(워커: 연결을 닫음)                                             |
+| `testbed.core.worker.connected`     | info  | 자리에 워커가 붙음(`worker.name`, `host`, `remoteAddress`)                               |
+| `testbed.core.worker.disconnected`  | warn  | 워커 연결이 끊김(닫기 코드, 이유)                                                        |
+| `testbed.core.worker.rejected`      | warn  | 워커 연결을 거절함(`remoteAddress`, 코드, 사유; `core`는 `testbed`, 코어 id는 payload에) |
+| `testbed.core.worker.missing`       | warn  | 끊긴 자리가 `TESTBED_WORKER_GRACE_SEC`를 넘김(자리마다 한 번)                            |
 
-모두 `core`는 외부 코어의 id, `replica`는 해당 복제, `actor`는 `system`입니다.
+`rejected`를 빼면 모두 `core`는 외부 코어의 id, `replica`는 해당 복제, `actor`는 `system`입니다.
 
 ## 9. 재현성
 

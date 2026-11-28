@@ -10,10 +10,17 @@ import { apiFallbackRoutes } from './routes/api-fallback';
 import { authRoutes } from './routes/auth';
 import { livenessRoute, readinessRoute, type AppState } from './routes/health';
 import { sitemapRoute } from './routes/sitemap';
-import { testbedRoutes, type TestbedHttp, type TestbedSocketData } from './testbed/http/routes';
+import type { WorkerSocketData } from './testbed/external/workers';
+import { testbedRoutes, type SocketData, type TestbedHttp } from './testbed/http/routes';
 
-/** What each socket carries — only testbed dashboard sockets for now. */
-export type SocketData = TestbedSocketData;
+/** A worker's JSON-RPC message is at most 1 MiB; a bigger frame closes with 1009. */
+const MAX_FRAME_BYTES = 1024 * 1024;
+
+function isWorker(
+  ws: Bun.ServerWebSocket<SocketData>,
+): ws is Bun.ServerWebSocket<WorkerSocketData> {
+  return ws.data.kind === 'worker';
+}
 
 /** `testbed` is the control plane mounted under `/testbed/*`. */
 export function buildApp(container: Container, state: AppState, testbed: TestbedHttp) {
@@ -36,14 +43,18 @@ export function buildApp(container: Container, state: AppState, testbed: Testbed
     },
 
     websocket: {
+      maxPayloadLength: MAX_FRAME_BYTES,
       open(ws: Bun.ServerWebSocket<SocketData>) {
-        testbed.hub.open(ws);
+        if (isWorker(ws)) testbed.workers.open(ws);
+        else testbed.hub.open(ws);
       },
-      message() {
-        // The dashboard operates over REST; nothing is accepted over WS.
+      message(ws: Bun.ServerWebSocket<SocketData>, message: string | Buffer) {
+        // The dashboard operates over REST; only workers speak over WS.
+        if (isWorker(ws)) testbed.workers.message(ws, message);
       },
-      close(ws: Bun.ServerWebSocket<SocketData>) {
-        testbed.hub.close(ws);
+      close(ws: Bun.ServerWebSocket<SocketData>, code: number, reason: string) {
+        if (isWorker(ws)) testbed.workers.close(ws, code, reason);
+        else testbed.hub.close(ws);
       },
     },
 

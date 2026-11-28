@@ -126,6 +126,7 @@ export class ControlService {
           title: core.title,
           state: status.state,
           external: core.external,
+          ...(core.transport === undefined ? {} : { transport: core.transport }),
           replicas: core.replicas,
           endpoints: status.endpoints,
           ...(status.summary === undefined ? {} : { summary: status.summary }),

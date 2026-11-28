@@ -22,6 +22,8 @@ const testbedConfigValidator = toValidator(
     mcpSessionIdleSec: s.int().check(s.gte(1)),
     /** `TESTBED_EXAMPLE_CORES`: example cores under `examples/` to register too. */
     exampleCores: s.array(s.string().check(s.minLength(1))),
+    /** A worker slot disconnected this long → `testbed.core.worker.missing` (it keeps waiting). */
+    workerGraceSec: s.int().check(s.gte(1)),
   }),
 );
 
@@ -56,5 +58,6 @@ export function loadTestbedConfig(
       .split(',')
       .map((name) => name.trim())
       .filter(Boolean),
+    workerGraceSec: intOr(env.TESTBED_WORKER_GRACE_SEC, 30),
   });
 }

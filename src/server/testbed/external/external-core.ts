@@ -1,9 +1,10 @@
 /**
  * An external core as the core host sees it
- * (docs/testbed/external-core-protocol.md): its processes (replicas), what
- * their `initialize` said, its config (the core's part checked with the
- * core's schema, the glue's part with §2.1), its state, and every request
- * and notification in between.
+ * (docs/testbed/external-core-protocol.md): its replicas — processes it
+ * spawned (stdio) or slots remote workers connect to (worker) — what their
+ * `initialize` said, its config (the core's part checked with the core's
+ * schema, the glue's part with §2.1), its state, and every request and
+ * notification in between.
  */
 import type {
   CoreEndpoint,
@@ -37,9 +38,17 @@ import {
 import { fromCoreCall } from './errors';
 import { checkInitialize, PROTOCOL_VERSION, type CoreSpec } from './initialize';
 import { StdioRpc } from './rpc';
+import {
+  WORKER_CLOSE,
+  WorkerRpc,
+  workerRejected,
+  type WorkerInfo,
+  type WorkerSocket,
+} from './worker-rpc';
 
-/** stderr lines kept per replica (protocol §7). */
+/** stderr lines (stdio) or `log` notifications (worker) kept per replica (protocol §7). */
 const STDERR_KEPT = 50;
+const WAITING = 'waiting for worker';
 /** stderr lines in `testbed.core.process.exited` (protocol §8). */
 const STDERR_ON_EXIT = 20;
 /** Missed pings in a row before a replica counts as unresponsive. */
@@ -80,6 +89,8 @@ export interface ExternalCoreDeps {
    * restart count goes back to 0 (default 60 s).
    */
   timing?: { restartBackoffMs?: number; stableMs?: number };
+  /** A worker slot disconnected this long → `testbed.core.worker.missing` (`TESTBED_WORKER_GRACE_SEC`, default 30 s). */
+  workerGraceMs?: number;
   /** A replica's counters or endpoints changed (the WS hub pushes the status). */
   onStatusChanged?: () => void;
 }
@@ -92,8 +103,12 @@ interface Replica {
   index: number;
   state: CoreState;
   detail?: string;
-  rpc?: StdioRpc;
+  rpc?: StdioRpc | WorkerRpc;
   pid?: number;
+  /** The worker on this slot (worker transport). */
+  worker?: WorkerInfo;
+  /** Runs out `workerGraceMs` after a disconnect (worker transport). */
+  graceTimer?: ReturnType<typeof setTimeout>;
   /** The process got `initialize` and `applyConfig` right. */
   ready: boolean;
   /** The glue asked it to end (shutdown, kill) — its exit is expected. */
@@ -150,6 +165,12 @@ export class ExternalCore {
   readonly id: string;
   readonly kind: CoreKind;
   readonly title: string;
+  readonly transport: 'stdio' | 'worker';
+  /**
+   * Worker transport: what `start`/`stop` last asked for, so a slot a worker
+   * fills later catches up (`null`: the config's `autoStart`).
+   */
+  private desired: 'running' | 'stopped' | null = null;
   private spec: CoreSpec | null = null;
   /** The core's part of the config, checked with its schema; `null` until the first `initialize`. */
   private coreConfig: Record<string, unknown> | null = null;
@@ -165,6 +186,7 @@ export class ExternalCore {
     this.id = definition.id;
     this.kind = definition.kind;
     this.title = definition.title;
+    this.transport = definition.transport;
     this.glue = glueDefaults(definition.id, deps.env);
     this.replicas = Array.from({ length: this.glue.replicas }, (_, index) =>
       this.makeReplica(index),
@@ -181,8 +203,9 @@ export class ExternalCore {
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
-  /** Boot: every replica spawned, initialized and configured (not started). */
+  /** Boot: every replica spawned, initialized and configured (not started). Worker slots just wait. */
   async init(): Promise<void> {
+    if (this.transport === 'worker') return;
     for (const replica of this.replicas) await this.bringUp(replica);
   }
 
@@ -199,6 +222,12 @@ export class ExternalCore {
    */
   async start(): Promise<void> {
     await this.resize();
+    if (this.transport === 'worker') {
+      // Slots without a worker start when one connects.
+      this.desired = 'running';
+      for (const replica of this.replicas) await this.startReplica(replica);
+      return;
+    }
     for (const replica of this.replicas) {
       if (!replica.ready) {
         clearTimeout(replica.restartTimer);
@@ -211,6 +240,7 @@ export class ExternalCore {
   }
 
   async stop(): Promise<void> {
+    if (this.transport === 'worker') this.desired = 'stopped';
     for (const replica of this.replicas) replica.resume = false;
     for (const replica of this.replicas) {
       if (replica.state !== 'running' || !replica.ready) continue;
@@ -255,10 +285,15 @@ export class ExternalCore {
     );
   }
 
-  /** Server shutdown: `shutdown`, then SIGTERM, then SIGKILL (protocol §8). */
+  /**
+   * Server shutdown (protocol §8): `shutdown`, then SIGTERM, then SIGKILL;
+   * a worker gets `shutdown` and, `shutdownGraceMs` later, the close 4410.
+   */
   async shutdown(): Promise<void> {
     for (const replica of this.replicas) this.stopTimers(replica);
-    await Promise.all(this.replicas.map((replica) => this.endProcess(replica)));
+    await Promise.all(
+      this.replicas.map((replica) => this.endProcess(replica, 'the testbed is shutting down')),
+    );
   }
 
   // ── Reads ─────────────────────────────────────────────────────────────────
@@ -298,7 +333,7 @@ export class ExternalCore {
       id: replica.id,
       state: replica.state,
       ...(replica.detail === undefined ? {} : { detail: replica.detail }),
-      ...(replica.pid === undefined || !replica.rpc || replica.rpc.exited
+      ...(replica.pid === undefined || !(replica.rpc instanceof StdioRpc) || replica.rpc.exited
         ? {}
         : { pid: replica.pid }),
       restarts: replica.restarts,
@@ -352,7 +387,7 @@ export class ExternalCore {
     return this.spec?.actions[name]?.mutating;
   }
 
-  /** stderr lines kept per replica (masked). */
+  /** stderr lines (stdio) or `log` notifications (worker) kept per replica (masked). */
   logs(): { replica: string; lines: string[] }[] {
     return this.replicas.map((replica) => ({ replica: replica.id, lines: [...replica.stderr] }));
   }
@@ -374,6 +409,13 @@ export class ExternalCore {
     const glue = glueConfigValidator.parse({ ...this.glue, ...gluePatch });
     let core = this.coreConfig;
     if (Object.keys(corePatch).length > 0) {
+      if (this.transport === 'worker' && !this.spec) {
+        throw new TestbedError(
+          'CORE_NOT_RUNNING',
+          `코어(${this.id})의 워커가 아직 붙지 않음. 워커가 /testbed/workers에 붙으면 설정 스키마를 알게 되므로 그 뒤 다시 시도`,
+          { core: this.id, state: this.overall },
+        );
+      }
       if (!this.spec || !core) {
         throw new ValidationError([
           {
@@ -504,6 +546,7 @@ export class ExternalCore {
       id: `r${index}`,
       index,
       state: 'idle',
+      ...(this.transport === 'worker' ? { detail: WAITING } : {}),
       ready: false,
       ending: false,
       stderr: [],
@@ -525,7 +568,7 @@ export class ExternalCore {
       this.replicas = this.replicas.slice(0, wanted);
       for (const replica of extra) {
         this.stopTimers(replica);
-        await this.endProcess(replica);
+        await this.endProcess(replica, `replicas is now ${wanted}: slot ${replica.id} is gone`);
       }
       this.updateOverall();
       return;
@@ -551,6 +594,8 @@ export class ExternalCore {
     clearInterval(replica.ping);
     clearTimeout(replica.restartTimer);
     replica.restartTimer = undefined;
+    clearTimeout(replica.graceTimer);
+    replica.graceTimer = undefined;
   }
 
   private liveReplicas(): Replica[] {
@@ -572,14 +617,10 @@ export class ExternalCore {
 
   /** Spawn → initialize → check → applyConfig. False (and `error`) on any failure. */
   private async bringUp(replica: Replica): Promise<boolean> {
+    const definition = this.definition;
+    if (definition.transport !== 'stdio') return false;
     if (replica.rpc && !replica.rpc.exited) await this.endProcess(replica);
-    replica.ready = false;
-    replica.ending = false;
-    replica.endpoints = [];
-    replica.counters = {};
-    replica.misses = 0;
-    replica.pinging = false;
-    delete replica.lastPingMs;
+    this.resetReplica(replica);
     const fail = async (detail: string) => {
       if (replica.index === 0 && !this.spec) this.initProblem = detail;
       await this.endProcess(replica);
@@ -589,20 +630,13 @@ export class ExternalCore {
 
     let rpc: StdioRpc;
     try {
-      rpc = StdioRpc.spawn(this.definition.command, {
+      rpc = StdioRpc.spawn(definition.command, {
         cwd: this.deps.cwd,
-        env: processEnv(this.definition, this.deps.env),
+        env: processEnv(definition, this.deps.env),
         handlers: {
           notification: (method, params) => this.onNotification(replica, method, params),
           stderr: (line) => this.onStderr(replica, line),
-          dropped: (reason, preview) => {
-            this.deps.log.warn('external core wrote a non-protocol line to stdout', {
-              core: this.id,
-              replica: replica.id,
-              reason,
-              preview: redactText(preview),
-            });
-          },
+          dropped: (reason, preview) => this.onDropped(replica, reason, preview),
           exit: (code, signal) => this.onExit(replica, rpc, code, signal),
         },
       });
@@ -617,9 +651,29 @@ export class ExternalCore {
       kind: 'testbed.core.process.spawned',
       actor: 'system',
       summary: `${this.id} ${replica.id} spawned (pid ${rpc.pid})`,
-      payload: { pid: rpc.pid, command: [...this.definition.command] },
+      payload: { pid: rpc.pid, command: [...definition.command] },
     });
 
+    const problem = await this.handshake(replica);
+    if (problem !== undefined) return fail(problem);
+    replica.ready = true;
+    this.setReplicaState(replica, 'idle');
+    this.startPing(replica);
+    return true;
+  }
+
+  private resetReplica(replica: Replica): void {
+    replica.ready = false;
+    replica.ending = false;
+    replica.endpoints = [];
+    replica.counters = {};
+    replica.misses = 0;
+    replica.pinging = false;
+    delete replica.lastPingMs;
+  }
+
+  /** initialize → check (the first answer is the core's) → applyConfig. The problem, if any. */
+  private async handshake(replica: Replica): Promise<string | undefined> {
     const run = this.deps.runs.active();
     let answer: unknown;
     try {
@@ -633,13 +687,15 @@ export class ExternalCore {
         runId: run?.runId ?? null,
       });
     } catch (error) {
-      return fail(`initialize failed: ${errorDetail(fromCoreCall(this.id, replica.id, error))}`);
+      return `initialize failed: ${errorDetail(fromCoreCall(this.id, replica.id, error))}`;
     }
 
     const spec = checkInitialize(answer, this.definition);
-    if (typeof spec === 'string') return fail(spec);
+    if (typeof spec === 'string') return spec;
     if (this.spec && spec.raw !== this.spec.raw) {
-      return fail(`initialize answer differs from r0's`);
+      return this.transport === 'worker'
+        ? `initialize answer differs from the first worker's`
+        : `initialize answer differs from r0's`;
     }
     if (!this.spec) {
       this.spec = spec;
@@ -648,7 +704,7 @@ export class ExternalCore {
         this.coreConfig ??= this.validateCore(spec.defaultConfig);
       } catch (error) {
         this.spec = null;
-        return fail(`defaultConfig does not fit configSchema: ${errorDetail(error)}`);
+        return `defaultConfig does not fit configSchema: ${errorDetail(error)}`;
       }
       this.initProblem = undefined;
     }
@@ -656,12 +712,159 @@ export class ExternalCore {
     try {
       await this.call(replica, 'applyConfig', { config: this.coreConfig });
     } catch (error) {
-      return fail(`applyConfig failed: ${errorDetail(fromCoreCall(this.id, replica.id, error))}`);
+      return `applyConfig failed: ${errorDetail(fromCoreCall(this.id, replica.id, error))}`;
+    }
+    return undefined;
+  }
+
+  // ── Worker slots (protocol §7.2) ──────────────────────────────────────────
+
+  /**
+   * A worker said `hello`: it gets the slot it named or the first free one,
+   * or a refusal (4409: that slot has a live worker, or none is free). Then,
+   * without waiting: initialize → applyConfig → start if the core should run.
+   * The gateway passes the worker's frames and its close to the returned rpc.
+   */
+  attachWorker(
+    socket: WorkerSocket,
+    replicaId: string | undefined,
+    worker: WorkerInfo,
+  ): { rpc: WorkerRpc } | { refuse: { code: number; reason: string } } {
+    const live = (replica: Replica) => replica.rpc instanceof WorkerRpc && !replica.rpc.exited;
+    let replica: Replica | undefined;
+    if (replicaId !== undefined) {
+      replica = this.replicas.find((slot) => slot.id === replicaId);
+      if (!replica) {
+        return {
+          refuse: {
+            code: WORKER_CLOSE.conflict,
+            reason: `${this.id} has no slot ${replicaId} (replicas: ${this.replicas.length})`,
+          },
+        };
+      }
+      if (live(replica)) {
+        return {
+          refuse: {
+            code: WORKER_CLOSE.conflict,
+            reason: `${this.id} ${replicaId} already has a live worker`,
+          },
+        };
+      }
+    } else {
+      replica = this.replicas.find((slot) => !live(slot));
+      if (!replica) {
+        return {
+          refuse: {
+            code: WORKER_CLOSE.conflict,
+            reason: `${this.id} has no free slot (replicas: ${this.replicas.length})`,
+          },
+        };
+      }
+    }
+
+    const slot = replica;
+    const rpc: WorkerRpc = new WorkerRpc(socket, worker, {
+      notification: (method, params) => this.onNotification(slot, method, params),
+      dropped: (reason, preview) => this.onDropped(slot, reason, preview),
+      closed: (code, reason) => this.onWorkerClosed(slot, rpc, code, reason),
+    });
+    clearTimeout(slot.graceTimer);
+    slot.graceTimer = undefined;
+    this.resetReplica(slot);
+    slot.rpc = rpc;
+    slot.worker = worker;
+    delete slot.pid;
+    this.deps.bus.emit({
+      core: this.id,
+      replica: slot.id,
+      kind: 'testbed.core.worker.connected',
+      actor: 'system',
+      summary: `${this.id} ${slot.id}: worker ${worker.name} on ${worker.host} connected from ${worker.remoteAddress}`,
+      payload: {
+        worker: { name: worker.name, host: worker.host },
+        remoteAddress: worker.remoteAddress,
+      },
+    });
+    void this.bringUpWorker(slot, rpc);
+    return { rpc };
+  }
+
+  private async bringUpWorker(replica: Replica, rpc: WorkerRpc): Promise<void> {
+    const problem = await this.handshake(replica);
+    if (replica.rpc !== rpc || rpc.exited) return;
+    if (problem !== undefined) {
+      if (replica.index === 0 && !this.spec) this.initProblem = problem;
+      workerRejected(this.deps.bus, {
+        core: this.id,
+        remoteAddress: rpc.worker.remoteAddress,
+        code: WORKER_CLOSE.badHello,
+        reason: problem,
+      });
+      // The slot stays as it was (waiting, or disconnected); this close is ours.
+      replica.ending = true;
+      rpc.close(WORKER_CLOSE.badHello, problem);
+      return;
     }
     replica.ready = true;
+    // From waiting (or disconnected) to ready: no "waiting for worker" any more.
+    if (replica.state === 'idle') delete replica.detail;
     this.setReplicaState(replica, 'idle');
     this.startPing(replica);
-    return true;
+    const running = this.desired ?? (this.coreConfig?.autoStart === true ? 'running' : 'stopped');
+    if (running === 'running') await this.startReplica(replica);
+  }
+
+  /**
+   * The worker's connection closed. Ours (shutdown, a removed slot, a refused
+   * `initialize`) → nothing more. Otherwise the slot is `error`
+   * (`disconnected`) and waits; past `workerGraceMs`, `missing` once.
+   */
+  private onWorkerClosed(replica: Replica, rpc: WorkerRpc, code: number, reason: string): void {
+    if (replica.rpc !== rpc) return;
+    clearInterval(replica.ping);
+    clearTimeout(replica.refreshTimer);
+    replica.refreshTimer = undefined;
+    replica.ready = false;
+    if (replica.ending || !this.replicas.includes(replica)) return;
+    const { worker } = rpc;
+    this.deps.bus.emit({
+      core: this.id,
+      replica: replica.id,
+      kind: 'testbed.core.worker.disconnected',
+      level: 'warn',
+      actor: 'system',
+      summary: `${this.id} ${replica.id}: worker ${worker.name} disconnected (${code}${reason === '' ? '' : ` ${reason}`})`,
+      payload: { worker: { name: worker.name, host: worker.host }, code, reason },
+    });
+    this.setReplicaState(replica, 'error', 'disconnected');
+    const graceMs = this.deps.workerGraceMs ?? 30_000;
+    replica.graceTimer = setTimeout(() => {
+      replica.graceTimer = undefined;
+      if (replica.rpc !== rpc || !this.replicas.includes(replica)) return;
+      this.deps.bus.emit({
+        core: this.id,
+        replica: replica.id,
+        kind: 'testbed.core.worker.missing',
+        level: 'warn',
+        actor: 'system',
+        summary: `${this.id} ${replica.id}: no worker for ${Math.round(graceMs / 1000)}s since ${worker.name} disconnected`,
+        payload: { worker: { name: worker.name, host: worker.host }, graceMs },
+      });
+    }, graceMs);
+    replica.graceTimer.unref();
+  }
+
+  private onDropped(replica: Replica, reason: string, preview: string): void {
+    const what =
+      this.transport === 'worker'
+        ? 'external core worker sent a non-protocol message'
+        : 'external core wrote a non-protocol line to stdout';
+    this.deps.log.warn(what, {
+      core: this.id,
+      replica: replica.id,
+      reason,
+      preview: redactText(preview),
+    });
   }
 
   private validateCore(raw: Record<string, unknown>): Record<string, unknown> {
@@ -724,16 +927,31 @@ export class ExternalCore {
       if (replica.rpc !== rpc || rpc.exited) return;
       replica.misses += 1;
       if (replica.misses >= MISSES_ALLOWED) {
+        const missed = `${this.id} ${replica.id} missed ${replica.misses} pings (${this.glue.pingTimeoutMs}ms each)`;
+        clearInterval(replica.ping);
+        if (rpc instanceof WorkerRpc) {
+          // No process to kill: close the connection; the slot waits for the worker again.
+          this.deps.bus.emit({
+            core: this.id,
+            replica: replica.id,
+            kind: 'testbed.core.process.unresponsive',
+            level: 'warn',
+            actor: 'system',
+            summary: `${missed}, closing the connection of worker ${rpc.worker.name}`,
+            payload: { missed: replica.misses, pingTimeoutMs: this.glue.pingTimeoutMs },
+          });
+          rpc.close(WORKER_CLOSE.unresponsive, `missed ${replica.misses} pings`);
+          return;
+        }
         this.deps.bus.emit({
           core: this.id,
           replica: replica.id,
           kind: 'testbed.core.process.unresponsive',
           level: 'warn',
           actor: 'system',
-          summary: `${this.id} ${replica.id} missed ${replica.misses} pings (${this.glue.pingTimeoutMs}ms each), killing pid ${rpc.pid}`,
+          summary: `${missed}, killing pid ${rpc.pid}`,
           payload: { pid: rpc.pid, missed: replica.misses, pingTimeoutMs: this.glue.pingTimeoutMs },
         });
-        clearInterval(replica.ping);
         rpc.kill('SIGKILL');
       }
     } finally {
@@ -796,7 +1014,12 @@ export class ExternalCore {
     replica.ping.unref();
   }
 
-  private async endProcess(replica: Replica): Promise<void> {
+  /**
+   * Ends a replica: a process gets `shutdown`, then SIGTERM, then SIGKILL; a
+   * worker gets `shutdown` and, `shutdownGraceMs` later, the close 4410 with
+   * `why` (it must not reconnect).
+   */
+  private async endProcess(replica: Replica, why = 'the slot was closed'): Promise<void> {
     clearInterval(replica.ping);
     clearTimeout(replica.refreshTimer);
     replica.refreshTimer = undefined;
@@ -804,6 +1027,13 @@ export class ExternalCore {
     if (!rpc || rpc.exited) return;
     replica.ending = true;
     const grace = this.glue.shutdownGraceMs;
+    if (rpc instanceof WorkerRpc) {
+      void rpc.request('shutdown', {}, Math.max(grace, 100)).catch(() => undefined);
+      if (await rpc.waitClosed(grace)) return;
+      rpc.close(WORKER_CLOSE.gone, why);
+      await rpc.waitClosed(5000);
+      return;
+    }
     // The grace period counts from `shutdown` being sent, answered or not.
     void rpc.request('shutdown', {}, Math.max(grace, 100)).catch(() => undefined);
     if (await rpc.waitExit(grace)) return;
@@ -884,11 +1114,15 @@ export class ExternalCore {
     replica.restartTimer.unref();
   }
 
-  private onStderr(replica: Replica, line: string): void {
-    const masked = redactText(line);
+  private keepLine(replica: Replica, masked: string): void {
     replica.stderr.push(masked);
     if (replica.stderr.length > STDERR_KEPT)
       replica.stderr.splice(0, replica.stderr.length - STDERR_KEPT);
+  }
+
+  private onStderr(replica: Replica, line: string): void {
+    const masked = redactText(line);
+    this.keepLine(replica, masked);
     this.deps.log.info('external core stderr', {
       core: this.id,
       replica: replica.id,
@@ -944,11 +1178,13 @@ export class ExternalCore {
           params.level === 'warn' || params.level === 'error' || params.level === 'debug'
             ? params.level
             : 'info';
-        const message = typeof params.msg === 'string' ? params.msg : '';
-        this.deps.log[level](`[${this.id} ${replica.id}] ${redactText(message)}`, {
+        const message = redactText(typeof params.msg === 'string' ? params.msg : '');
+        this.deps.log[level](`[${this.id} ${replica.id}] ${message}`, {
           core: this.id,
           replica: replica.id,
         });
+        // A worker has no stderr here: its log lines are what get_core_log shows.
+        if (this.transport === 'worker') this.keepLine(replica, `${level}: ${message}`);
         return;
       }
       default:

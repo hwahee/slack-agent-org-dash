@@ -18,6 +18,7 @@ import { TESTID } from '../../testing/testids';
 import { Button } from '../../ui/button';
 import { Select } from '../../ui/select';
 import { TextField } from '../../ui/text-field';
+import { useTestbedManifest } from '../store/hooks';
 import { configQueryKey } from './config-editor';
 import { errorMessage, issuesOf, issueText } from './errors';
 import {
@@ -52,7 +53,14 @@ function rulesOf(config: Record<string, unknown> | undefined): FaultRule[] | und
   return Array.isArray(config.faults) ? (config.faults as FaultRule[]) : [];
 }
 
-export function FaultEditor({ core, kinds }: { core: string; kinds: readonly FaultKind[] }) {
+/** @public — `kinds` defaults to the core's fault kinds in the manifest. */
+export function FaultEditor({ core, kinds }: { core: string; kinds?: readonly FaultKind[] }) {
+  const manifest = useTestbedManifest();
+  const declared = kinds ?? manifest.data?.cores.find((entry) => entry.id === core)?.faults ?? [];
+  return <FaultRules core={core} kinds={declared} />;
+}
+
+function FaultRules({ core, kinds }: { core: string; kinds: readonly FaultKind[] }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const config = useQuery({

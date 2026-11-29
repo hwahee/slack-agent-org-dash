@@ -2,8 +2,18 @@ import { describe, expect, test } from 'bun:test';
 
 import type { TestbedSocketMessage } from '@shared/testbed/control';
 
-import { sampleCore } from '../cores/sample';
-import { createTestControlPlane } from '../testing';
+import type { AnyCoreDefinition } from '../core-host';
+import { createTestControlPlane, TcpClient } from '../testing';
+import { observerCore } from '../testing/observer-core';
+import { sampleCore } from '../testing/sample-core';
+
+async function until(done: () => boolean, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error('timed out');
+    await Bun.sleep(10);
+  }
+}
 
 describe('WS back-pressure', () => {
   test('above 200 events a second the stream is sampled and the batches count what was left out', async () => {
@@ -93,34 +103,84 @@ describe('WS state pushes', () => {
 });
 
 describe('WS counters', () => {
-  test('data-plane events bring a status with fresh counters, at most once a second', async () => {
+  test('data-plane traffic brings fresh counters in a cores increment, at most once a second', async () => {
     const { runtime, plane } = await createTestControlPlane({ cores: [sampleCore] });
     await runtime.host.startAutoStart();
     const received: TestbedSocketMessage[] = [];
     plane.hub.open({
       send: (data: string) => received.push(JSON.parse(data) as TestbedSocketMessage),
     });
-    const statuses = () => received.filter((message) => message.type === 'status');
-    const before = statuses().length;
-    for (let i = 0; i < 50; i += 1) {
-      runtime.bus.emit({
-        core: 'sample',
-        kind: 'sample.data.echoed',
-        actor: 'product',
-        summary: `#${i}`,
-      });
-    }
-    await new Promise<void>((resolve) => {
-      const timer = setInterval(() => {
-        if (statuses().length > before) {
-          clearInterval(timer);
-          resolve();
-        }
-      }, 10);
+    const increments = () => received.filter((message) => message.type === 'cores');
+    const url = runtime.host.status('sample').endpoints[0]?.url ?? '';
+    const clients = await Promise.all([1, 2, 3].map(() => TcpClient.connect(url)));
+    const started = Date.now();
+    await until(() => increments().length > 0);
+    expect(Date.now() - started).toBeLessThan(1500);
+    const first = increments()[0];
+    expect(first?.type === 'cores' && first.cores[0]?.counters.connectionsTotal).toBe(3);
+    // One increment for the burst, not one per connection.
+    await Bun.sleep(300);
+    expect(increments()).toHaveLength(1);
+    for (const client of clients) client.close();
+    await runtime.host.stopAll();
+    await plane.dispose();
+  });
+});
+
+describe('WS periodic status (docs/spec.md §11 M18)', () => {
+  /** The observer core with its status() calls counted. */
+  function countedObserver(tickMs: string) {
+    let calls = 0;
+    const core: AnyCoreDefinition = {
+      ...observerCore,
+      create: (ctx: Parameters<typeof observerCore.create>[0]) => {
+        const instance = observerCore.create(ctx);
+        const status = instance.status.bind(instance);
+        instance.status = () => {
+          calls += 1;
+          return status();
+        };
+        return instance;
+      },
+    };
+    return { core, calls: () => calls, env: { OBSERVER_TICK_MS: tickMs } };
+  }
+
+  test('a value that changes without an event reaches a connected client within 1.5 s; an unchanged core sends nothing; no client, no status() calls', async () => {
+    const counted = countedObserver('200');
+    const { runtime, plane } = await createTestControlPlane({
+      cores: [counted.core, sampleCore],
+      env: counted.env,
     });
-    // One status for the burst, not one per event.
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(statuses().length - before).toBe(1);
+    await runtime.host.startAutoStart();
+
+    // No client: the hub does not read the cores.
+    const before = counted.calls();
+    await Bun.sleep(1300);
+    expect(counted.calls()).toBe(before);
+
+    const received: TestbedSocketMessage[] = [];
+    plane.hub.open({
+      send: (data: string) => received.push(JSON.parse(data) as TestbedSocketMessage),
+    });
+    const snapshot = received[0];
+    const startAge =
+      snapshot?.type === 'snapshot'
+        ? (snapshot.status.cores.find((core) => core.id === 'observer')?.counters.ageSec ?? -1)
+        : -1;
+    const started = Date.now();
+    await until(() =>
+      received.some(
+        (message) =>
+          message.type === 'cores' &&
+          message.cores.some((core) => core.id === 'observer' && core.counters.ageSec !== startAge),
+      ),
+    );
+    expect(Date.now() - started).toBeLessThan(1500);
+    await Bun.sleep(1200);
+    const cores = received.flatMap((message) => (message.type === 'cores' ? message.cores : []));
+    expect(cores.some((core) => core.id === 'observer')).toBe(true);
+    expect(cores.some((core) => core.id === 'sample')).toBe(false);
     await runtime.host.stopAll();
     await plane.dispose();
   });

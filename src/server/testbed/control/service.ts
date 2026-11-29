@@ -126,8 +126,10 @@ export class ControlService {
           title: core.title,
           state: status.state,
           external: core.external,
+          ...(core.transport === undefined ? {} : { transport: core.transport }),
           replicas: core.replicas,
           endpoints: status.endpoints,
+          ...(status.summary === undefined ? {} : { summary: status.summary }),
           actions: core.actions,
           configSchema: core.configSchema,
           faults: core.faults,
@@ -147,6 +149,16 @@ export class ControlService {
   /** External cores' counters or endpoints moved (WS pushes the status). */
   onStatusChanged(listener: () => void): () => void {
     return this.rt.host.onStatusChanged(listener);
+  }
+
+  /** The cores, in registration order (WS periodic status). */
+  coreIds(): string[] {
+    return this.rt.host.ids();
+  }
+
+  /** One core's status without touching the lease; throws what `status()` throws. */
+  coreStatus(id: string): CoreStatus {
+    return this.rt.host.status(id);
   }
 
   /** The status without touching the lease (WS pushes). */

@@ -3,16 +3,25 @@
  *
  * On connect: `snapshot` (status + the latest events). Then increments:
  * `event` (batched every 100 ms), `status` (a core changed state, a Run
- * opened or closed, and at most once a second while core events move the
- * counters) and `lease`. Nothing is operated over WS.
+ * opened or closed), `cores` and `lease`. Nothing is operated over WS.
+ *
+ * `cores` is the periodic push (docs/testbed/control-plane.md §5): while at
+ * least one socket is open, once a second every core's `status()` is read and
+ * the cores whose state, detail, counters, summary or replica states differ
+ * from what last went out are sent. Values that change without an event (a
+ * timer, a file another program writes) reach the dashboard this way. A
+ * `status` message counts as sent for every core, so the two never repeat
+ * each other. With no socket open, no `status()` is called.
  *
  * Back-pressure (docs/testbed/events.md §1): above 200 events in a second the
  * stream is sampled — one in ten goes out — and each `event` batch says how
  * many were left out. The ring buffer and Run store keep everything.
  */
 import type { TestbedSocketMessage } from '@shared/testbed/control';
+import type { CoreStatus } from '@shared/testbed/core';
 import type { TestbedEvent } from '@shared/testbed/events';
 
+import { silentLogger, type Logger } from '../../lib/log';
 import type { ControlService } from '../control/service';
 import type { EventBus } from '../events/bus';
 
@@ -26,8 +35,27 @@ const SAMPLE_ABOVE_PER_SECOND = 200;
 const SAMPLE_ONE_IN = 10;
 
 const STATUS_KINDS = new Set(['testbed.core.state', 'testbed.run.started', 'testbed.run.ended']);
-/** Counters change with data-plane traffic; their status goes out at most this often. */
-const COUNTERS_EVERY_MS = 1000;
+/** The periodic push: every core's status is read at most this often. */
+const PERIODIC_MS = 1000;
+/** A core whose `status()` throws is logged at most this often. */
+const WARN_EVERY_MS = 60_000;
+
+/** What the periodic push compares: what a person sees change. */
+function fingerprint(status: CoreStatus): string {
+  return JSON.stringify([
+    status.state,
+    status.detail ?? null,
+    status.counters,
+    status.summary ?? null,
+    (status.replicas ?? []).map((replica) => [
+      replica.id,
+      replica.state,
+      replica.detail ?? null,
+      replica.counters,
+      replica.summary ?? null,
+    ]),
+  ]);
+}
 
 export class TestbedSocketHub {
   private readonly sockets = new Set<Socket>();
@@ -36,18 +64,18 @@ export class TestbedSocketHub {
   private windowStart = 0;
   private inWindow = 0;
   private readonly unsubscribe: () => void;
-  private readonly unwatch: () => void;
   private readonly timer: ReturnType<typeof setInterval>;
+  /** Each core's fingerprint as it last went out. */
+  private readonly sent = new Map<string, string>();
+  private lastPeriodicAt = 0;
+  private readonly warnedAt = new Map<string, number>();
 
   constructor(
     private readonly control: ControlService,
     private readonly bus: EventBus,
+    private readonly log: Logger = silentLogger,
   ) {
     this.unsubscribe = bus.subscribe((event) => this.onEvent(event));
-    // External cores' counters are read from their processes, after the events.
-    this.unwatch = control.onStatusChanged(() => {
-      this.countersMoved = true;
-    });
     this.timer = setInterval(() => this.tick(), FLUSH_MS);
     this.timer.unref();
   }
@@ -55,9 +83,11 @@ export class TestbedSocketHub {
   open(socket: Socket): void {
     this.flush(); // so the snapshot and the increments after it never overlap
     this.sockets.add(socket);
+    const status = this.control.status();
+    if (this.sockets.size === 1) this.remember(status.cores);
     this.sendTo(socket, {
       type: 'snapshot',
-      status: this.control.status(),
+      status,
       events: this.bus.buffered().slice(-SNAPSHOT_EVENTS),
     });
   }
@@ -69,22 +99,39 @@ export class TestbedSocketHub {
   dispose(): void {
     clearInterval(this.timer);
     this.unsubscribe();
-    this.unwatch();
   }
-
-  /** Core events moved the counters since the last status. */
-  private countersMoved = false;
-  private lastStatusAt = 0;
 
   private tick(): void {
     this.flush();
-    if (this.countersMoved && Date.now() - this.lastStatusAt >= COUNTERS_EVERY_MS) {
-      this.broadcast({ type: 'status', status: this.control.status() });
+    const now = Date.now();
+    if (this.sockets.size === 0 || now - this.lastPeriodicAt < PERIODIC_MS) return;
+    this.lastPeriodicAt = now;
+    const changed: CoreStatus[] = [];
+    for (const id of this.control.coreIds()) {
+      let status: CoreStatus;
+      try {
+        status = this.control.coreStatus(id);
+      } catch (error) {
+        if (now - (this.warnedAt.get(id) ?? 0) >= WARN_EVERY_MS) {
+          this.warnedAt.set(id, now);
+          this.log.warn('core status() threw; skipped in the periodic push', {
+            core: id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        continue;
+      }
+      if (this.sent.get(id) !== fingerprint(status)) changed.push(status);
     }
+    if (changed.length > 0) this.broadcast({ type: 'cores', cores: changed });
+  }
+
+  /** These statuses went out: the periodic push compares against them. */
+  private remember(cores: readonly CoreStatus[]): void {
+    for (const status of cores) this.sent.set(status.id, fingerprint(status));
   }
 
   private onEvent(event: TestbedEvent): void {
-    if (event.core !== 'testbed') this.countersMoved = true;
     const now = Date.now();
     if (now - this.windowStart >= 1000) {
       this.windowStart = now;
@@ -131,11 +178,9 @@ export class TestbedSocketHub {
   }
 
   private broadcast(message: TestbedSocketMessage): void {
-    if (message.type === 'status') {
-      this.countersMoved = false;
-      this.lastStatusAt = Date.now();
-    }
     if (this.sockets.size === 0) return;
+    if (message.type === 'status') this.remember(message.status.cores);
+    if (message.type === 'cores') this.remember(message.cores);
     const data = JSON.stringify(message);
     for (const socket of this.sockets) socket.send(data);
   }

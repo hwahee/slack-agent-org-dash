@@ -74,11 +74,13 @@
 | `testbed.connection.endpoint.<core>.<name>` / `testbed.connection.copy-endpoint.<core>.<name>` | 데이터면 주소와 복사                                                                                                                            |
 | `testbed.connection.mcp-url`                                                                   | 제어면 MCP URL(복사는 `.mcp.json` 조각으로)                                                                                                     |
 | `testbed.connection.copy-mcp-json` / `.copy-claude-md`                                         | `.mcp.json` 조각, CLAUDE.md 스니펫 복사                                                                                                         |
+| `testbed.connection.worker-url` / `.copy-worker-command`                                       | 워커 주소(`ws(s)://…/testbed/workers`)와 워커 실행 명령 복사(워커 코어가 있을 때만)                                                             |
 | `testbed.tabs.tab.<id>` / `testbed.tabs.panel`                                                 | 주 영역 탭(`aria-selected`)과 내용                                                                                                              |
 | `testbed.core-column` / `testbed.core-card.<id>`                                               | 코어 열과 코어 카드                                                                                                                             |
 | `testbed.core-card.replicas.<id>`                                                              | 외부 코어의 복제 표                                                                                                                             |
 | `testbed.core-card.replica.<id>.<replicaId>`                                                   | 복제 한 행(`data-state`, `data-restarts`). 행의 id 버튼(`aria-expanded`)이 로그를 엶                                                            |
 | `testbed.core-card.replica-log.<id>.<replicaId>`                                               | 그 복제의 stderr 최근 50줄(행을 펼쳤을 때만)                                                                                                    |
+| `testbed.core-card.replica-worker.<id>.<replicaId>`                                            | 워커 코어 자리의 워커 칸(`data-worker`: 워커 이름, 없으면 "워커를 기다리는 중 · mm:ss"). 표에는 `data-transport="worker"`                       |
 | `testbed.action.target.<core>.<name>`                                                          | 외부 코어 액션의 대상 선택(`''` = 전체 복제, `r0`, `r1` …). 결과는 `testbed.action.result.<core>.<name>` 안에 복제마다 `[data-replica="r0"]` 칸 |
 | `testbed.detail` / `.payload`                                                                  | 상세 패널과 payload 트리                                                                                                                        |
 | `testbed.detail.group` / `testbed.detail.group-item.<eventId>`                                 | 같은 correlationId 묶음과 그 항목                                                                                                               |
@@ -90,6 +92,7 @@
 | `testbed.event-log.count` / `.omitted`                                                         | 보이는 건수, 표본화로 생략된 건수                                                                                                               |
 | `testbed.event-log.empty`                                                                      | 보일 행이 없을 때의 안내(이벤트 없음 / 조건에 맞는 이벤트 없음)                                                                                 |
 | `testbed.stats` / `.sparkline` / `.latency`                                                    | 통계 탭, 초당 이벤트 수 캔버스, 지연 표                                                                                                         |
+| `testbed.stats.by-replica` / `testbed.stats.by-replica.<core>.<replicaId>`                     | 복제별로 보기 토글(`aria-pressed`, `replica`가 있는 이벤트가 있을 때만)과 켰을 때 복제마다의 표                                                 |
 | `testbed.runs.open` / `.start` / `.end`                                                        | 열린 Run, Run 시작·종료 버튼                                                                                                                    |
 | `testbed.runs.label` / `.seed` / `.end-active`                                                 | 시작 폼 입력(`.end-active`는 열린 Run이 있을 때만)                                                                                              |
 | `testbed.runs.item.<runId>` / `.summary` / `.export`                                           | 지난 Run, 고른 Run의 요약과 내보내기 링크                                                                                                       |
@@ -98,6 +101,9 @@
 | `testbed.open-cores` / `testbed.open-detail`                                                   | 1024px 미만에서 코어 열·상세를 여는 버튼                                                                                                        |
 | `testbed.cores-overlay` / `testbed.detail-overlay`                                             | 그때 열리는 사이드바·바텀시트(`.panel`, `.close` 파생)                                                                                          |
 
+- 대시보드의 배치는 `<html data-layout="<배치 id>">`(기본 배치는 `default`)로 관찰합니다. 배치가 보기를 둘 이상 두면 보기 전환 탭 버튼의 testid는 `testbed.layout.view.<name>`(`TESTID.testbed.layout.view(name)`)입니다.
+- 코어의 카운터와 `summary`는 `testbed.core-card.counters.<core>`·`testbed.core-card.summary.<core>`이고, 항목마다 `data-key="<이름>"`(값은 그 안의 `dd`)입니다.
+- 조작 컨트롤(`OperateButton`)에는 `data-operate`가 붙습니다(락과 무관한 버튼은 `data-operate="unlocked"`). 접는 영역(`Collapsible`)은 `testbed.collapsible.<id>`, 머리 버튼은 `testbed.collapsible.<id>.toggle`(`aria-expanded`)입니다. 접혀 있어도 내용은 마운트된 채 `hidden`입니다.
 - 락 상태는 `<html data-lease="none|agent|ci">`와 조작 컨트롤의 `aria-disabled="true"`로 관찰합니다. 코어 상태에 맞지 않는 start/stop(`running` 코어의 start 등)은 락과 별개로 `disabled`입니다([testbed/dashboard.md](testbed/dashboard.md) §1.2).
 - 실시간 값은 WS로 100ms 묶음으로 들어오므로 고정 시간 대신 요소·속성의 변화를 기다립니다.
 
@@ -141,25 +147,69 @@ test('picks a preset color', async ({ page }) => {
 
 ## Playwright 예시
 
-테스트베드의 UI 시험은 `e2e/*.e2e.ts`에 있고 `bun run test:ui`로 돌립니다([testbed/verification.md](testbed/verification.md) §5).
+테스트베드의 UI 시험은 `e2e/` 아래에 있고 `bun run test:ui`로 돌립니다(위치·소유·프로젝트는 [testbed/verification.md](testbed/verification.md) §5).
+시험은 `e2e/support/fixtures.ts`의 `test`를 씁니다. 시험마다 그 프로젝트의 인스턴스로 헬퍼를 맞추고 상태를 되돌리며, 배치 어댑터를 `adapter`로 줍니다.
 
 ```ts
-import { TESTID } from '../src/client/testing/testids';
+import { TESTID } from '../../src/client/testing/testids';
+import { expect, test } from '../support/fixtures';
 
-test('shows the sample core running at /', async ({ page }) => {
-  await page.goto('/');
+test('the status bar shows every core', async ({ page, adapter }) => {
+  await adapter.open(page);
   await expect(page.getByTestId(TESTID.testbed.statusBar.core('sample'))).toHaveAttribute(
     'data-state',
     'running',
   );
 });
 
-test('switches to the contrast skin', async ({ page }) => {
-  await page.goto('/design-system');
-  await page.getByTestId(TESTID.app.designToggle).click();
-  await expect(page.locator('html')).toHaveAttribute('data-design', 'contrast');
+test('a Run started in the runs area shows on the status bar', async ({ page, adapter }) => {
+  await adapter.open(page);
+  const runs = await adapter.reveal(page, { area: 'runs' });
+  await runs.getByTestId(TESTID.testbed.runs.start).click();
+  await expect(page.getByTestId(TESTID.testbed.statusBar.run)).toContainText('Run');
 });
 ```
+
+## 배치 어댑터 (`e2e/layout/`)
+
+대시보드 배치(`src/client/testbed/cores/layout.tsx`)는 테스트베드마다 다를 수 있습니다. 배치에 기대지 않는 시험(계약 시험 등)은
+선택자를 화면 구조에 묶지 않고, **어댑터**에게 "이 기능을 보이게 해 달라"고 한 뒤 돌려받은 영역 안에서만 찾습니다.
+
+```ts
+// e2e/layout/types.ts (공통 런타임)
+export type RevealTarget =
+  | { area: 'connection' }
+  | { area: 'core'; core: string }
+  | { area: 'config'; core: string }
+  | { area: 'faults'; core: string }
+  | { area: 'action'; core: string; action: string }
+  | { area: 'runs' }
+  | { area: 'events' }
+  | { area: 'detail' }
+  | { area: 'agent-timeline' };
+
+export interface LayoutAdapter {
+  id: string; // 배치 모듈의 id(`<html data-layout>`)와 같음
+  open(page: Page): Promise<void>; // `/`를 열고 첫 화면이 준비될 때까지
+  reveal(page: Page, target: RevealTarget): Promise<Locator>; // 보이게 하고 그 영역을 돌려줌
+}
+```
+
+| `area`           | 돌려주는 영역                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `connection`     | 연결 정보(제어면 MCP URL, 코어의 데이터면 주소)                                                   |
+| `core`           | 코어 조작(상태, start/stop/reset, 카운터·`summary`, 복제 표)                                      |
+| `config`         | 그 코어의 설정 편집(워커가 아직 붙지 않은 워커 코어는 편집기 대신 그 문장)                        |
+| `faults`         | 그 코어의 결함 규칙(매니페스트에 결함 종류가 있는 코어만)                                         |
+| `action`         | 그 액션의 폼(UI에 노출된 액션만)                                                                  |
+| `runs`           | Run 시작·종료(지난 Run 목록은 배치에 따라 없을 수 있음)                                           |
+| `events`         | 고정 조건이 없는 이벤트 로그(현재 Run, 없으면 전체). 배치는 이런 로그를 어딘가에 하나 둬야 합니다 |
+| `detail`         | 고른 이벤트의 상세                                                                                |
+| `agent-timeline` | 에이전트 타임라인                                                                                 |
+
+- `reveal`은 보기 전환, 탭 전환, 접힌 영역 펴기, 오버레이 열기 등 그 배치에서 필요한 일을 합니다. 좁은 화면에서는 오버레이를 엽니다.
+- 기본 배치용은 `e2e/layout/default-adapter.ts`(공통 런타임), 시험용 배치용은 `e2e/fixtures/alt-layout/adapter.ts`입니다.
+- `e2e/layout/adapter.ts`(테스트베드 소유)가 `main` 인스턴스에 쓰는 어댑터를 내보냅니다. 배치를 바꾼 테스트베드는 이 파일에서 자기 어댑터를 내보내고, 계약 시험 0번(`data-layout`과 `adapter.id`가 같음)이 둘이 어긋난 것을 잡습니다.
 
 ## 새 요소를 추가할 때 체크리스트
 

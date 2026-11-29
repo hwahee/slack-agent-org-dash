@@ -127,6 +127,73 @@ TESTBED_EXAMPLE_CORES=py-echo PY_ECHO_REPLICAS=2 bun run dev
 
 외부 코어에는 `TESTBED_BIND_HOST`가 전달되지 않으므로(프로토콜 §2) 바인딩 주소는 `PY_ECHO_BIND_HOST`로 따로 줍니다.
 
+## 원격 워커로 돌리기 (`py-echo-remote`)
+
+같은 `echo_core.py`를 원격 워커로 돌립니다(프로토콜 §7.2). 코어 코드는 바꾸지 않습니다. 테스트베드는 프로세스를
+띄우지 않고, 워커가 스스로 떠서 `/testbed/workers`에 붙습니다.
+
+```bash
+TESTBED_EXAMPLE_CORES=py-echo-remote PY_ECHO_REMOTE_REPLICAS=2 bun run dev
+```
+
+```bash
+cd examples/python-core && python3 -m testbed_core.worker echo_core.py --url ws://localhost:40000/testbed/workers --core py-echo-remote --name worker-a
+```
+
+| 인자·변수                    | 기본                   | 설명                                                                                |
+| ---------------------------- | ---------------------- | ----------------------------------------------------------------------------------- |
+| `--url`                      | (필수)                 | `ws://` 또는 `wss://` `…/testbed/workers`                                           |
+| `--core`                     | (필수)                 | 워커 코어의 id(`transport: 'worker'`로 선언한 것)                                   |
+| `--replica`                  | 비어 있는 가장 앞 자리 | 붙을 자리(`r0`, `r1`, …)                                                            |
+| `--name`                     | 호스트 이름            | 대시보드·이벤트에 나오는 워커 이름                                                  |
+| `TESTBED_CONTROL_TOKEN`      | –                      | 있으면 `Authorization: Bearer`로 보냄(인자로 받지 않음: 프로세스 목록에 남지 않게)  |
+| `PY_ECHO_REMOTE_PORT`        | `40002`                | 데이터면 포트. 워커마다 머신이 달라 `replicaIndex`를 더하지 않음. `0`이면 임의 포트 |
+| `PY_ECHO_REMOTE_BIND_HOST`   | `0.0.0.0`              | 데이터면 바인딩                                                                     |
+| `PY_ECHO_REMOTE_PUBLIC_HOST` | 호스트 이름            | 워커가 알리는 엔드포인트 주소의 호스트                                              |
+| `PY_ECHO_REMOTE_REPLICAS`    | `1`                    | **테스트베드 쪽** env: 기다릴 자리 수                                               |
+
+- 워커는 자기 프로세스의 env를 씁니다(glue가 띄우지 않으므로 프로토콜 §2의 전달 규칙이 없음). 코어 설정의 env 접두사는
+  코어 id에서 나옵니다(`py-echo-remote` → `PY_ECHO_REMOTE_*`). 이벤트 kind도 코어 id로 시작합니다(`py-echo-remote.data.echoed`).
+- **재접속**: 연결이 끊기면 1초부터 2배씩 최대 30초 간격으로 다시 붙고, 붙어 있던 자리로 돌아갑니다. 끊긴 동안은 코어를
+  멈춥니다(다시 붙으면 glue가 `start`를 보냄).
+- **끝내기**: 닫기 코드 4410(테스트베드 종료, 자리 없어짐) → 종료 코드 0. 4400·4404(잘못된 `hello`, 그런 워커 코어 없음)와
+  HTTP 401·403(토큰) → 사유를 stderr에 쓰고 종료 코드 2. 4409(자리가 참) → 재접속 간격으로 다시 시도.
+
+### docker compose
+
+`compose.yaml`은 테스트베드(이 저장소의 이미지, `TESTBED_EXAMPLE_CORES=py-echo-remote`, `PY_ECHO_REMOTE_REPLICAS=2`)와
+워커 둘(`Dockerfile.worker`, `python:3.12-slim`)을 띄웁니다. 저장소 루트에서:
+
+```bash
+cp examples/python-core/.env.example examples/python-core/.env
+```
+
+```bash
+docker compose -f examples/python-core/compose.yaml up -d --build
+```
+
+```bash
+set -a; . examples/python-core/.env; set +a; bun run testbed:smoke --url http://localhost:40000
+```
+
+```bash
+docker compose -f examples/python-core/compose.yaml down
+```
+
+- `.env`의 `TESTBED_CONTROL_TOKEN`을 바꿔 씁니다. 워커는 같은 머신이 아니므로(compose 네트워크) 토큰이 있어야 붙습니다.
+- 대시보드는 `http://localhost:40000`입니다. 워커의 데이터면(`tcp://worker:40002`)은 compose 네트워크 안에서만 닿으므로,
+  밖에서 돌린 스모크의 `py-echo-remote` 시나리오는 데이터면 단계를 건너뛰고 그 이유를 보고합니다.
+- 워커는 `restart: unless-stopped`라서 테스트베드가 다시 뜨면(4410으로 끝났다가) 다시 붙습니다.
+- 스모크는 워커 둘이 붙어 대시보드의 `py-echo-remote`가 `running`이 된 뒤에 돌립니다. 워커는 테스트베드가 뜬 뒤 몇 초 안에 스스로 붙습니다. 그 전에 돌리면 공통 점검("every core runs again after stop → start → reset")이 실패합니다. CI는 `GET /testbed/api/status`로 기다립니다(`.github/workflows/ci.yml`의 `compose` job).
+
+### 다른 머신의 워커
+
+- 테스트베드에 `TESTBED_CONTROL_TOKEN`을 설정하고, 워커에도 같은 값을 env로 줍니다. 토큰이 없으면 테스트베드는 같은 머신에서 온
+  워커만 받습니다(다른 곳은 403).
+- 토큰이 네트워크를 지나가므로 `wss://`(TLS 종단을 둔 프록시 뒤의 테스트베드)를 권장합니다. 워커 실행기는 `wss://`를 표준
+  `ssl`로 검증합니다.
+- `<접두사>_PUBLIC_HOST`를 제품이 닿는 그 머신의 주소로 줍니다. 대시보드와 매니페스트의 엔드포인트가 이 주소입니다.
+
 ## 시험
 
 ```bash
@@ -141,9 +208,10 @@ bun test examples
 TESTBED_EXAMPLE_CORES=py-echo PY_ECHO_REPLICAS=2 bun run testbed:smoke
 ```
 
-- `bun run test:python`: 어댑터의 메시지 처리, 예외 → `INTERNAL`, 결함 판정, py-echo 단위 동작.
-- `bun test`의 Python 시험(언어 간 재현성, py-echo 통합)은 `python3`(3.11 이상)이 없으면 건너뜁니다.
-  `TESTBED_REQUIRE_PYTHON=1`이면 실패합니다(CI).
+- `bun run test:python`: 어댑터의 메시지 처리, 예외 → `INTERNAL`, 결함 판정, py-echo 단위 동작, WebSocket 클라이언트
+  (핸드셰이크, 마스킹, 조각 프레임, ping/pong, 닫기 코드)와 워커 실행기(재접속 간격, 4410·4400·4409·401).
+- `bun test`의 Python 시험(언어 간 재현성, py-echo 통합, `worker.integration.test.ts`의 워커 실행기 둘과 stdio·워커의
+  결함 순서 비교)은 `python3`(3.11 이상)이 없으면 건너뜁니다. `TESTBED_REQUIRE_PYTHON=1`이면 실패합니다(CI).
 
 ## 테스트베드 이미지에 Python 넣기
 

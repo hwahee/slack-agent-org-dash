@@ -46,6 +46,8 @@ export class ScenarioState {
   readonly called = new Set<string>();
   readonly sessions: McpSession[] = [];
   readonly sockets: TcpConnection[] = [];
+  /** `t.note` lines, shown with the result. */
+  readonly notes: string[] = [];
 
   constructor(
     readonly target: SmokeTarget,
@@ -321,6 +323,9 @@ export async function createContext(
       if (!Bun.deepEquals(actual, expected)) {
         state.fail(`expected ${short(expected)}, got ${short(actual)}`);
       }
+    },
+    note(text) {
+      state.notes.push(text);
     },
     ok(condition, message) {
       state.step = message === undefined ? 'ok' : `ok (${message})`;

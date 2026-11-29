@@ -42,15 +42,17 @@ interface TestbedEvent<P = unknown> {
 
 ### 2.1 예약된 kind (`testbed.*`)
 
-| kind                                                                         | 뜻                                                                                                                            |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `testbed.core.state`                                                         | 코어 상태 변화                                                                                                                |
-| `testbed.control.invoked`                                                    | 누가 어떤 조작을 했나. payload `{ fn, input, caller, result, error? }`([control-plane.md](control-plane.md) §1.1)             |
-| `testbed.run.started` / `testbed.run.ended`                                  | Run 시작·종료                                                                                                                 |
-| `testbed.lease.acquired` / `.released` / `.expired` / `.denied`              | 제어 락 변화                                                                                                                  |
-| `testbed.check.evaluated`                                                    | 판정 결과                                                                                                                     |
-| `testbed.fault.injected`                                                     | 결함 주입                                                                                                                     |
-| `testbed.core.process.spawned` / `.exited` / `.restarting` / `.unresponsive` | 외부 코어 프로세스([external-core-protocol.md](external-core-protocol.md) §8.1). `core`는 그 외부 코어, `replica`는 해당 복제 |
+| kind                                                                         | 뜻                                                                                                                                    |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `testbed.core.state`                                                         | 코어 상태 변화                                                                                                                        |
+| `testbed.control.invoked`                                                    | 누가 어떤 조작을 했나. payload `{ fn, input, caller, result, error? }`([control-plane.md](control-plane.md) §1.1)                     |
+| `testbed.run.started` / `testbed.run.ended`                                  | Run 시작·종료                                                                                                                         |
+| `testbed.lease.acquired` / `.released` / `.expired` / `.denied`              | 제어 락 변화                                                                                                                          |
+| `testbed.check.evaluated`                                                    | 판정 결과                                                                                                                             |
+| `testbed.fault.injected`                                                     | 결함 주입                                                                                                                             |
+| `testbed.core.process.spawned` / `.exited` / `.restarting` / `.unresponsive` | 외부 코어 프로세스([external-core-protocol.md](external-core-protocol.md) §8.1). `core`는 그 외부 코어, `replica`는 해당 복제         |
+| `testbed.core.worker.connected` / `.disconnected` / `.missing`               | 원격 워커의 자리(external-core-protocol.md §7.2, §8.1). `core`는 그 워커 코어, `replica`는 그 자리. `connected`는 info, 나머지는 warn |
+| `testbed.core.worker.rejected`                                               | 워커 연결 거절(warn, `core`는 `testbed`, payload에 `core`·`remoteAddress`·닫기 코드 또는 HTTP 상태·사유)                              |
 
 코어는 `testbed.*` kind를 직접 내보내지 않습니다. 공통 런타임이 냅니다.
 

@@ -14,10 +14,15 @@ import {
   type ReactNode,
 } from 'react';
 
-import type { TestbedStatus } from '@shared/testbed/control';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+
+import type { TestbedManifest, TestbedStatus } from '@shared/testbed/control';
+import type { CoreStatus } from '@shared/testbed/core';
 import { matchesFilter, type EventFilter, type TestbedEvent } from '@shared/testbed/events';
 import type { LeaseView } from '@shared/testbed/lease';
 
+import { testbedApi } from '../../api/endpoints';
+import { latestEvent, type LatestEventFilter } from './latest';
 import { TestbedStore, type TestbedSnapshot } from './store';
 
 const StoreContext = createContext<TestbedStore | null>(null);
@@ -48,6 +53,30 @@ function useStore(): TestbedStore {
 export function useTestbed(): TestbedSnapshot {
   const store = useStore();
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+}
+
+/**
+ * The manifest (`GET /manifest`), read again when the instance changes. The
+ * frame and the layout share this query key.
+ * @public (docs/testbed/dashboard.md §0)
+ */
+export function useTestbedManifest(): UseQueryResult<TestbedManifest> {
+  const status = useTestbed().status;
+  const instanceId = status?.instanceId;
+  // A worker core's schema and actions arrive with its first worker: read again then.
+  const workers = (status?.cores ?? [])
+    .filter((core) => core.transport === 'worker')
+    .map((core) => `${core.id}:${(core.replicas ?? []).some((slot) => slot.worker) ? 1 : 0}`)
+    .join(',');
+  return useQuery({
+    queryKey: ['testbed', 'manifest', instanceId, workers] as const,
+    queryFn: () => testbedApi.manifest(),
+    // A worker joining should not blank the page while the manifest is read
+    // again; another instance (a restart) starts from nothing.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === instanceId ? previous : undefined,
+    enabled: instanceId !== undefined,
+  });
 }
 
 /** Clears the "testbed restarted" notice. */
@@ -103,4 +132,35 @@ export function useTestbedEvents(filter: EventFilter = {}): readonly TestbedEven
       (event) => (runId === undefined || event.runId === run) && matchesFilter(event, wanted),
     );
   }, [events, openRun, runId, core, kind, level, actor, correlationId, replica, text]);
+}
+
+/**
+ * One core's status (`undefined` when there is no such core), kept current by
+ * the periodic push — values that change without an event too.
+ * @public (docs/testbed/dashboard.md §4)
+ */
+export function useCoreStatus(core: string): CoreStatus | undefined {
+  return useTestbed().status?.cores.find((entry) => entry.id === core);
+}
+
+/**
+ * The most recent stored event matching `filter` (`kind` may be several
+ * prefixes), or `null`. Only the store's latest 5000 events are looked at; one
+ * that left them is not fetched — read "what is true now" from the core's
+ * status (`useCoreStatus`) instead.
+ * @public (docs/testbed/dashboard.md §4)
+ */
+export function useLatestEvent(filter: LatestEventFilter): TestbedEvent | null {
+  const { events } = useTestbed();
+  const { core, kind, level, actor } = filter;
+  const kinds = kind === undefined ? undefined : JSON.stringify(kind);
+  return useMemo(() => {
+    const wanted: LatestEventFilter = {
+      ...(core === undefined ? {} : { core }),
+      ...(kinds === undefined ? {} : { kind: JSON.parse(kinds) as string | string[] }),
+      ...(level === undefined ? {} : { level }),
+      ...(actor === undefined ? {} : { actor }),
+    };
+    return latestEvent(events, wanted);
+  }, [events, core, kinds, level, actor]);
 }

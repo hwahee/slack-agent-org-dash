@@ -29,6 +29,8 @@ interface ScenarioResult {
   message?: string;
   /** SKIP: why. */
   reason?: string;
+  /** What the scenario said about itself (`t.note`), e.g. a step it could not do from here. */
+  notes?: string[];
 }
 
 export interface SmokeReport {
@@ -66,7 +68,7 @@ function actionTools(manifest: SmokeManifest): string[] {
   );
 }
 
-async function fetchManifest(target: SmokeTarget): Promise<SmokeManifest> {
+export async function fetchManifest(target: SmokeTarget): Promise<SmokeManifest> {
   let response: { status: number; body: SmokeManifest };
   try {
     response = await restCall<SmokeManifest>(target, 'GET', '/manifest', { actor: 'ci' });
@@ -90,7 +92,8 @@ function formatResult(result: ScenarioResult): string {
   const head = `${result.status} ${result.name} (${seconds(result.durationMs)})`;
   if (result.status === 'FAIL') return `${head} at ${result.step ?? '?'}: ${result.message ?? ''}`;
   if (result.status === 'SKIP') return `${head} — ${result.reason ?? ''}`;
-  return head;
+  const notes = result.notes ?? [];
+  return notes.length === 0 ? head : `${head} — ${notes.join('; ')}`;
 }
 
 /**
@@ -157,7 +160,12 @@ async function runOne(
   return {
     result: failure
       ? { ...base, status: 'FAIL', durationMs, step: failure.step, message: failure.message }
-      : { ...base, status: 'PASS', durationMs },
+      : {
+          ...base,
+          status: 'PASS',
+          durationMs,
+          ...(state.notes.length === 0 ? {} : { notes: [...state.notes] }),
+        },
     called: state.called,
   };
 }

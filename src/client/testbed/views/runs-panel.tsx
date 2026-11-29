@@ -5,6 +5,11 @@
  * other than who opened it, or replaced / closed by a restart, says so.
  * "End the open Run" shows only while one is open and holds for that Run
  * only; a successful start clears the form.
+ *
+ * `variant="compact"` (docs/testbed/dashboard.md §4) keeps only the open Run
+ * (label, elapsed time, who opened it) and start / end: the start form is the
+ * label, with seed and "end the open Run" behind an unfolding region. No past
+ * Runs and no summary. The testids are the same as the full panel's.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -18,6 +23,7 @@ import { TESTID } from '../../testing/testids';
 import { Badge } from '../../ui/badge';
 import { Checkbox } from '../../ui/checkbox';
 import { TextField } from '../../ui/text-field';
+import { Collapsible } from '../dashboard/collapsible';
 import { errorMessage } from '../editing/errors';
 import { OperateButton } from '../editing/operate-button';
 import { useTestbed } from '../store/hooks';
@@ -146,7 +152,22 @@ function Summary({ run }: { run: RunMeta }) {
   );
 }
 
-export function RunsPanel() {
+/** The open Run in one line: label, elapsed time, who opened it. */
+function CompactOpenRun({ run }: { run: RunMeta }) {
+  const now = useNow();
+  return (
+    <p className="tb-runs__compact-open" data-testid={TESTID.testbed.runs.open}>
+      <strong>{run.label}</strong>{' '}
+      <span className="muted">
+        {mmss(now - Date.parse(run.startedAt))} · {who(run.openedBy)}
+      </span>
+    </p>
+  );
+}
+
+/** @public */
+export function RunsPanel({ variant = 'full' }: { variant?: 'full' | 'compact' } = {}) {
+  const compact = variant === 'compact';
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const { status } = useTestbed();
@@ -198,15 +219,32 @@ export function RunsPanel() {
     setEndActiveFor(null);
   }
 
+  const seedField = (
+    <TextField
+      label={`seed (${t('testbed.form.optional')})`}
+      value={seed}
+      onChange={(event) => setSeed(event.target.value)}
+      testId={TESTID.testbed.runs.seed}
+    />
+  );
+  const endActiveField = open && (
+    <Checkbox
+      label={t('testbed.runs.endActive')}
+      checked={endActive}
+      onChange={(checked) => setEndActiveFor(checked ? open.runId : null)}
+      testId={TESTID.testbed.runs.endActive}
+    />
+  );
+
   return (
-    <div className="tb-runs">
+    <div className={compact ? 'tb-runs tb-runs--compact' : 'tb-runs'}>
       <section aria-labelledby="tb-runs-open">
         <h3 id="tb-runs-open" className="tb-panel__subtitle">
           {t('testbed.runs.openTitle')}
         </h3>
         {open ? (
           <>
-            <OpenRun run={open} />
+            {compact ? <CompactOpenRun run={open} /> : <OpenRun run={open} />}
             <OperateButton
               variant="danger"
               loading={busy}
@@ -231,19 +269,16 @@ export function RunsPanel() {
           onChange={(event) => setLabel(event.target.value)}
           testId={TESTID.testbed.runs.label}
         />
-        <TextField
-          label={`seed (${t('testbed.form.optional')})`}
-          value={seed}
-          onChange={(event) => setSeed(event.target.value)}
-          testId={TESTID.testbed.runs.seed}
-        />
-        {open && (
-          <Checkbox
-            label={t('testbed.runs.endActive')}
-            checked={endActive}
-            onChange={(checked) => setEndActiveFor(checked ? open.runId : null)}
-            testId={TESTID.testbed.runs.endActive}
-          />
+        {compact ? (
+          <Collapsible id="runs-options" title={t('testbed.runs.options')}>
+            {seedField}
+            {endActiveField}
+          </Collapsible>
+        ) : (
+          <>
+            {seedField}
+            {endActiveField}
+          </>
         )}
         <OperateButton
           loading={busy}
@@ -265,34 +300,36 @@ export function RunsPanel() {
         )}
       </section>
 
-      <section aria-labelledby="tb-runs-past">
-        <h3 id="tb-runs-past" className="tb-panel__subtitle">
-          {t('testbed.runs.pastTitle')}
-        </h3>
-        {past.length === 0 ? (
-          <p className="muted">{t('testbed.runs.none')}</p>
-        ) : (
-          <ul className="tb-runs__list">
-            {past.map((run) => (
-              <li key={run.runId}>
-                <button
-                  type="button"
-                  className="tb-runs__item"
-                  aria-current={run.runId === picked || undefined}
-                  onClick={() => setPicked(run.runId)}
-                  data-testid={TESTID.testbed.runs.item(run.runId)}
-                >
-                  <strong>{run.label}</strong> <code className="muted">{run.runId}</code>{' '}
-                  <span className="muted">
-                    {localTime(run.startedAt)} · {run.endReason}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {shown && <Summary run={shown} />}
-      </section>
+      {!compact && (
+        <section aria-labelledby="tb-runs-past">
+          <h3 id="tb-runs-past" className="tb-panel__subtitle">
+            {t('testbed.runs.pastTitle')}
+          </h3>
+          {past.length === 0 ? (
+            <p className="muted">{t('testbed.runs.none')}</p>
+          ) : (
+            <ul className="tb-runs__list">
+              {past.map((run) => (
+                <li key={run.runId}>
+                  <button
+                    type="button"
+                    className="tb-runs__item"
+                    aria-current={run.runId === picked || undefined}
+                    onClick={() => setPicked(run.runId)}
+                    data-testid={TESTID.testbed.runs.item(run.runId)}
+                  >
+                    <strong>{run.label}</strong> <code className="muted">{run.runId}</code>{' '}
+                    <span className="muted">
+                      {localTime(run.startedAt)} · {run.endReason}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {shown && <Summary run={shown} />}
+        </section>
+      )}
     </div>
   );
 }

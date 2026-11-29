@@ -18,7 +18,13 @@ describe('loadTestbedConfig', () => {
       mcpMaxSessions: 32,
       mcpSessionIdleSec: 3600,
       exampleCores: [],
+      workerGraceSec: 30,
     });
+  });
+
+  test('TESTBED_WORKER_GRACE_SEC: whole seconds, at least 1', () => {
+    expect(loadTestbedConfig({ TESTBED_WORKER_GRACE_SEC: '5' }, 0).workerGraceSec).toBe(5);
+    expect(() => loadTestbedConfig({ TESTBED_WORKER_GRACE_SEC: '0' }, 0)).toThrow(ValidationError);
   });
 
   test('TESTBED_EXAMPLE_CORES is a comma list', () => {

@@ -3,10 +3,10 @@
  * runs unless `TESTBED_EXAMPLE_CORES` names it, so the default image and the
  * default run stay as they are.
  */
-import { pyEchoCore } from '../../../examples/python-core';
+import { pyEchoCore, pyEchoRemoteCore } from '../../../examples/python-core';
 import type { AnyCoreDefinition } from './core-host';
 
-export const EXAMPLE_CORES: readonly AnyCoreDefinition[] = [pyEchoCore];
+export const EXAMPLE_CORES: readonly AnyCoreDefinition[] = [pyEchoCore, pyEchoRemoteCore];
 
 /** The example cores `TESTBED_EXAMPLE_CORES` names, in its order; an unknown name throws. */
 export function exampleCores(names: readonly string[]): AnyCoreDefinition[] {

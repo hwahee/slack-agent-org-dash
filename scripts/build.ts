@@ -55,6 +55,19 @@ for (const entrypoint of ['src/server/index.ts', 'scripts/migrate.ts']) {
   // the bundle, the compiler no longer reaches the client (bundled through
   // the server's HTML import) and every component ships unmemoized.
   const inputs = Object.keys(result.metafile?.inputs ?? {});
+  // Guard: the testbed's layout stylesheet (src/client/index.html links it
+  // after main.css) is part of the client, and no UI-test code is.
+  if (entrypoint === 'src/server/index.ts') {
+    if (!inputs.some((i) => i.endsWith('src/client/testbed/cores/layout.css'))) {
+      console.error('src/client/testbed/cores/layout.css is not in the client bundle.');
+      process.exit(1);
+    }
+    const tests = inputs.filter((i) => i.includes('e2e/') || i.includes('observer-core'));
+    if (tests.length > 0) {
+      console.error(`UI-test code in the bundle: ${tests.join(', ')}`);
+      process.exit(1);
+    }
+  }
   if (entrypoint === 'src/server/index.ts' && !inputs.some((i) => i.includes('compiler-runtime'))) {
     console.error('The React Compiler did not run over the client bundle.');
     process.exit(1);

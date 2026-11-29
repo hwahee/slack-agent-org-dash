@@ -7,7 +7,7 @@ import { connect, type Socket } from 'node:net';
 
 import { expect, test } from '@playwright/test';
 
-import { TESTID } from '../src/client/testing/testids';
+import { TESTID } from '../../src/client/testing/testids';
 
 const PY_URL = process.env.TESTBED_UI_PY_URL;
 const MISSING = process.env.TESTBED_UI_PYTHON_MISSING ?? 'TESTBED_UI_PY_URL is not set';

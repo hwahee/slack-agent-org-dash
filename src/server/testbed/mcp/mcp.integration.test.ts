@@ -13,7 +13,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Caller, EventLine, TestbedEvent } from '@shared/testbed/events';
 
-import { sampleCore } from '../cores/sample';
+import { sampleCore } from '../testing/sample-core';
 import { startTestServer, TcpClient, waitForEvent } from '../testing';
 import { MCP_INSTRUCTIONS } from './endpoint';
 
@@ -203,6 +203,27 @@ describe('testbed_info', () => {
     expect(result.content[0]?.text).toContain('제어 락: 없음');
   });
 
+  test("a core's summary: in the manifest and testbed_info (sample lastConnectionAt null, then a time)", async () => {
+    const { connect, tcp, rest } = await startTestbed();
+    const agent = await connect('m18-agent');
+    const read = async () => {
+      const result = await agent.raw('testbed_info');
+      const info = result.structuredContent as {
+        cores: { id: string; summary?: Record<string, unknown> }[];
+      };
+      return { text: result.content[0]?.text ?? '', summary: info.cores[0]?.summary };
+    };
+    expect((await read()).summary).toEqual({ lastConnectionAt: null });
+    expect((await read()).text).toContain('  summary: lastConnectionAt=null');
+    await tcp();
+    const after = (await read()).summary?.lastConnectionAt;
+    expect(typeof after === 'string' && !Number.isNaN(Date.parse(after))).toBe(true);
+    const manifest = await rest('GET', '/manifest');
+    expect(
+      (manifest.body as { cores: { summary?: Record<string, unknown> }[] }).cores[0]?.summary,
+    ).toEqual({ lastConnectionAt: after });
+  });
+
   test('an open Run is brief: no configSnapshot', async () => {
     const { connect } = await startTestbed();
     const agent = await connect('m5-agent');
@@ -215,6 +236,31 @@ describe('testbed_info', () => {
     };
     expect(info.run).toMatchObject({ runId: run.runId, label: 'brief' });
     expect(info.run).not.toHaveProperty('configSnapshot');
+  });
+});
+
+describe('several kind prefixes', () => {
+  test('query_events and check take kind as an array (any of them); a single kind as before', async () => {
+    const { connect } = await startTestbed();
+    const agent = await connect('m17-agent');
+    await agent.call('start_run', { label: 'kinds' });
+    const queried = await agent.call<{ events: EventLine[] }>('query_events', {
+      kind: ['testbed.core', 'testbed.run'],
+    });
+    expect(new Set(queried.events.map((line) => line.kind))).toEqual(
+      new Set(['testbed.core.state', 'testbed.run.started']),
+    );
+    // check looks at the open Run: its start is there, the other prefix matches nothing.
+    const checked = await agent.call<{ pass: boolean; matched: number }>('check', {
+      filter: { kind: ['testbed.run.started', 'nothing.here'] },
+      expect: { count: '==1' },
+    });
+    expect(checked).toMatchObject({ pass: true, matched: 1 });
+    const single = await agent.call<{ events: EventLine[] }>('query_events', {
+      kind: 'testbed.run',
+    });
+    expect(single.events.map((line) => line.kind)).toEqual(['testbed.run.started']);
+    await agent.fail('query_events', { kind: [] }, 'VALIDATION_ERROR');
   });
 });
 

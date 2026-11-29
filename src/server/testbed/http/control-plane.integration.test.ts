@@ -8,7 +8,7 @@ import packageJson from '../../../../package.json';
 
 import type { TestbedEvent } from '@shared/testbed/events';
 
-import { sampleCore } from '../cores/sample';
+import { sampleCore } from '../testing/sample-core';
 import { startTestServer, TcpClient, waitForEvent } from '../testing';
 import type { TestbedSocketMessage } from '@shared/testbed/control';
 
@@ -346,6 +346,19 @@ describe('events, wait and check', () => {
     const one = await call<TestbedEvent>('GET', `/events/${page.body.cursor}`);
     expect(one.body.kind).toBe('testbed.core.state');
     expect((await call('GET', '/events/none:1')).status).toBe(404);
+  });
+
+  test('GET /events?kind=a&kind=b matches any of the prefixes; one kind works as before', async () => {
+    const { call } = await startTestbed();
+    await call('POST', '/runs', { body: { label: 'kinds' } });
+    const both = await call<{ events: TestbedEvent[] }>(
+      'GET',
+      '/events?kind=testbed.core&kind=testbed.run',
+    );
+    const kinds = new Set(both.body.events.map((event) => event.kind));
+    expect(kinds).toEqual(new Set(['testbed.core.state', 'testbed.run.started']));
+    const one = await call<{ events: TestbedEvent[] }>('GET', '/events?kind=testbed.run');
+    expect(one.body.events.map((event) => event.kind)).toEqual(['testbed.run.started']);
   });
 
   test('POST /wait returns once the echo happens; with nothing coming it times out with 0', async () => {

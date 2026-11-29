@@ -1,0 +1,10 @@
+# The Python worker runner for py-echo-remote (docs/spec.md §11 M22): the same
+# echo_core.py that runs over stdio, run as a remote worker.
+#   docker build -f Dockerfile.worker -t py-echo-worker examples/python-core
+FROM python:3.12-slim
+WORKDIR /worker
+ENV PYTHONUNBUFFERED=1
+COPY testbed_core ./testbed_core
+COPY echo_core.py ./
+# --url and --core come from compose.yaml; the token from TESTBED_CONTROL_TOKEN.
+ENTRYPOINT ["python3", "-m", "testbed_core.worker", "echo_core.py"]

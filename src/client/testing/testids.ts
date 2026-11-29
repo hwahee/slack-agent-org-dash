@@ -35,6 +35,13 @@ export const TESTID = {
   /** The dashboard at `/` (docs/spec.md §11 "대시보드 testid", docs/testbed/dashboard.md). */
   testbed: {
     dashboard: 'testbed.dashboard',
+    /** A folding region (`Collapsible`) and its head button. */
+    collapsible: (id: string) => `testbed.collapsible.${id}`,
+    collapsibleToggle: (id: string) => `testbed.collapsible.${id}.toggle`,
+    layout: {
+      /** A layout's view switch (`useLayoutView`): the tab button of view `name`. */
+      view: (name: string) => `testbed.layout.view.${name}`,
+    },
     statusBar: {
       root: 'testbed.status-bar',
       /** The state dot; its `aria-label` says `<core>: <state>`, `data-state` the state. */
@@ -55,6 +62,10 @@ export const TESTID = {
       mcpUrl: 'testbed.connection.mcp-url',
       copyMcpJson: 'testbed.connection.copy-mcp-json',
       copyClaudeMd: 'testbed.connection.copy-claude-md',
+      /** `ws(s)://…/testbed/workers` (shown only when a worker core is registered). */
+      workerUrl: 'testbed.connection.worker-url',
+      /** Copies a worker runner command (the token only as `${TESTBED_CONTROL_TOKEN}`). */
+      copyWorkerCommand: 'testbed.connection.copy-worker-command',
     },
     tabs: {
       tab: (id: string) => `testbed.tabs.tab.${id}`,
@@ -64,6 +75,9 @@ export const TESTID = {
     coreCard: (id: string) => `testbed.core-card.${id}`,
     /** Folds the card to its header; `aria-expanded` says which. */
     coreCardToggle: (id: string) => `testbed.core-card.toggle.${id}`,
+    /** The core's counters (`<dl>`), and its `summary` (`data-key` on each entry). */
+    coreCardCounters: (id: string) => `testbed.core-card.counters.${id}`,
+    coreCardSummary: (id: string) => `testbed.core-card.summary.${id}`,
     /** An external core's replica table. */
     coreCardReplicas: (id: string) => `testbed.core-card.replicas.${id}`,
     /** One replica's row: `data-state`, `data-restarts`; its button (`aria-expanded`) opens the log. */
@@ -72,6 +86,9 @@ export const TESTID = {
     /** The replica's latest stderr lines, under its row once opened. */
     coreCardReplicaLog: (id: string, replicaId: string) =>
       `testbed.core-card.replica-log.${id}.${replicaId}`,
+    /** A worker core's slot: the worker (name, host, since) or "waiting"; `data-worker` the name. */
+    coreCardReplicaWorker: (id: string, replicaId: string) =>
+      `testbed.core-card.replica-worker.${id}.${replicaId}`,
     /** start / stop / reset; `aria-disabled="true"` while the lease is held. */
     coreOp: {
       start: (id: string) => `testbed.core-card.start.${id}`,
@@ -85,6 +102,8 @@ export const TESTID = {
       /** Validation issues (`path: message`) or the error sentence. */
       errors: (id: string) => `testbed.config-editor.errors.${id}`,
       restartNotice: (id: string) => `testbed.config-editor.restart-notice.${id}`,
+      /** A worker core with no worker yet: no editor, this sentence instead. */
+      waitingForWorker: (id: string) => `testbed.config-editor.waiting-for-worker.${id}`,
       restartNow: (id: string) => `testbed.config-editor.restart-now.${id}`,
     },
     /** Inside every lock-aware editor (config, action form, fault rules) — scope by its container. */
@@ -143,6 +162,8 @@ export const TESTID = {
       root: 'testbed.stats',
       sparkline: 'testbed.stats.sparkline',
       latency: 'testbed.stats.latency',
+      /** The "by replica" toggle (only when events carry `replica`); `aria-pressed`. */
+      byReplica: 'testbed.stats.by-replica',
     },
     runs: {
       open: 'testbed.runs.open',

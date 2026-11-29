@@ -10,7 +10,7 @@ import type { UtcIsoString } from '@shared/time';
 
 import { callerLabel, isAgentTimelineEvent, isRedacted, localTime } from './event-display';
 import { filterFromParams, filterToParams } from './log-filter';
-import { computeStats, eventsPerSecond, percentile } from './stats';
+import { computeStats, eventsPerSecond, percentile, statsByReplica } from './stats';
 import { atBottom, visibleRange } from './virtual';
 
 let seq = 0;
@@ -96,6 +96,32 @@ describe('filter ↔ address', () => {
         new URLSearchParams('run=all&core=x'),
       ).toString(),
     ).toBe('');
+  });
+});
+
+describe('statsByReplica', () => {
+  test('only events with a replica, by core and replica in order; testbed.* counts for the core in its payload', () => {
+    const groups = statsByReplica([
+      event({ core: 'py', replica: 'r10', kind: 'py.data.echoed', latencyMs: 4 }),
+      event({ core: 'py', replica: 'r2', kind: 'py.data.echoed', latencyMs: 8 }),
+      event({ core: 'py', replica: 'r2', kind: 'py.data.echoed', level: 'error' }),
+      event({
+        core: 'testbed',
+        replica: 'r2',
+        kind: 'testbed.fault.injected',
+        payload: { core: 'py' },
+      }),
+      event({ core: 'sample', kind: 'sample.data.echoed' }),
+    ]);
+    expect(groups.map((group) => `${group.core} ${group.replica} ${group.stats.total}`)).toEqual([
+      'py r2 3',
+      'py r10 1',
+    ]);
+    expect(groups[0]?.stats.errorRate).toBeCloseTo(1 / 3);
+    expect(groups[0]?.stats.latency).toEqual([
+      { kind: 'py.data.echoed', count: 1, mean: 8, p95: 8, max: 8 },
+    ]);
+    expect(statsByReplica([event({ core: 'sample' })])).toEqual([]);
   });
 });
 

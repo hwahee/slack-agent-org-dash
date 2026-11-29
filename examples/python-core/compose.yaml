@@ -1,0 +1,40 @@
+# The testbed with remote Python workers (docs/spec.md §11 M22,
+# docs/testbed/external-core-protocol.md §7.2). From the repository root:
+#
+#   cp examples/python-core/.env.example examples/python-core/.env   # then set the token
+#   docker compose -f examples/python-core/compose.yaml up -d --build
+#   TESTBED_CONTROL_TOKEN=… bun run testbed:smoke --url http://localhost:40000
+#   docker compose -f examples/python-core/compose.yaml down
+#
+# The dashboard is http://localhost:40000. The workers' data plane (TCP echo)
+# stays inside the compose network.
+name: testbed-python-workers
+
+services:
+  testbed:
+    build: ../..
+    environment:
+      TESTBED_EXAMPLE_CORES: py-echo-remote
+      PY_ECHO_REMOTE_REPLICAS: '2'
+      TESTBED_CONTROL_TOKEN: ${TESTBED_CONTROL_TOKEN:?set TESTBED_CONTROL_TOKEN in examples/python-core/.env}
+      TESTBED_PUBLIC_URL: http://localhost:40000
+    ports:
+      - '40000:40000' # dashboard and control plane
+      - '40001:40001' # the sample core this repository registers (its smoke scenarios use it)
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    command: ['--url', 'ws://testbed:40000/testbed/workers', '--core', 'py-echo-remote']
+    environment:
+      TESTBED_CONTROL_TOKEN: ${TESTBED_CONTROL_TOKEN:?set TESTBED_CONTROL_TOKEN in examples/python-core/.env}
+      # The address the worker reports; reachable inside the compose network only.
+      PY_ECHO_REMOTE_PUBLIC_HOST: worker
+    depends_on:
+      - testbed
+    # A worker ends with 0 when the testbed shuts down (close 4410): start it
+    # again so it joins the testbed that comes back.
+    restart: unless-stopped
+    deploy:
+      replicas: 2

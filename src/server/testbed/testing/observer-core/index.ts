@@ -61,7 +61,7 @@ class ObserverCore implements CoreInstance {
   }
 
   status() {
-    return { endpoints: [], counters: { ageSec: this.ageSec } };
+    return { endpoints: [], counters: { ageSec: this.ageSec }, summary: { sinceAt: this.sinceAt } };
   }
 
   /** The current counters (the `peek` action). */

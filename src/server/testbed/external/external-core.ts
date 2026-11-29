@@ -9,6 +9,7 @@ import type {
   CoreEndpoint,
   CoreKind,
   CoreState,
+  CoreSummary,
   FaultKind,
   ReplicaStatus,
 } from '@shared/testbed/core';
@@ -100,6 +101,8 @@ interface Replica {
   stderr: string[];
   endpoints: CoreEndpoint[];
   counters: Record<string, number>;
+  /** The last `status` answer's `summary`, if it had one. */
+  summary?: CoreSummary;
   ping?: ReturnType<typeof setInterval>;
   /** A `status` ping is out. */
   pinging: boolean;
@@ -271,6 +274,7 @@ export class ExternalCore {
   status(): {
     endpoints: CoreEndpoint[];
     counters: Record<string, number>;
+    summary?: CoreSummary;
     replicas: ReplicaStatus[];
   } {
     const counters: Record<string, number> = {};
@@ -279,9 +283,12 @@ export class ExternalCore {
         counters[name] = (counters[name] ?? 0) + value;
       }
     }
+    // One replica: its summary is the core's. Several: each replica's own.
+    const only = this.replicas.length === 1 ? this.replicas[0]?.summary : undefined;
     return {
       endpoints: this.replicas.flatMap((replica) => replica.endpoints),
       counters,
+      ...(only === undefined ? {} : { summary: { ...only } }),
       replicas: this.replicas.map((replica) => this.replicaStatus(replica)),
     };
   }
@@ -297,6 +304,7 @@ export class ExternalCore {
       restarts: replica.restarts,
       ...(replica.lastPingMs === undefined ? {} : { lastPingMs: replica.lastPingMs }),
       counters: { ...replica.counters },
+      ...(replica.summary === undefined ? {} : { summary: { ...replica.summary } }),
       endpoints: replica.endpoints.map((endpoint) => ({ ...endpoint })),
     };
   }
@@ -745,9 +753,9 @@ export class ExternalCore {
 
   private takeStatus(replica: Replica, answer: unknown): void {
     if (!isObject(answer)) return;
-    const before = JSON.stringify([replica.counters, replica.endpoints]);
+    const before = JSON.stringify([replica.counters, replica.summary, replica.endpoints]);
     this.readStatus(replica, answer);
-    if (JSON.stringify([replica.counters, replica.endpoints]) !== before) {
+    if (JSON.stringify([replica.counters, replica.summary, replica.endpoints]) !== before) {
       this.deps.onStatusChanged?.();
     }
   }
@@ -768,6 +776,15 @@ export class ExternalCore {
       replica.counters = Object.fromEntries(
         Object.entries(answer.counters).filter(
           (entry): entry is [string, number] => typeof entry[1] === 'number',
+        ),
+      );
+    }
+    // Optional (protocol §4): string, number, boolean or null values only.
+    if (isObject(answer.summary)) {
+      replica.summary = Object.fromEntries(
+        Object.entries(answer.summary).filter(
+          (entry): entry is [string, string | number | boolean | null] =>
+            entry[1] === null || ['string', 'number', 'boolean'].includes(typeof entry[1]),
         ),
       );
     }

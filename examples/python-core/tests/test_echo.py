@@ -68,8 +68,10 @@ class EchoTest(unittest.TestCase):
             await until(lambda: harness.events("py-echo.connection.closed"))
             closed = harness.events("py-echo.connection.closed")[0]
             self.assertRegex(closed["summary"], r"^conn c-1 closed \(client\) after \d+\.\ds, in 5B out 5B$")
-            counters = (await harness.call("status"))["result"]["counters"]
-            self.assertEqual(counters, {"connectionsOpen": 0, "connectionsTotal": 1, "bytesIn": 5, "bytesOut": 5})
+            status = (await harness.call("status"))["result"]
+            self.assertEqual(status["counters"], {"connectionsOpen": 0, "connectionsTotal": 1, "bytesIn": 5, "bytesOut": 5})
+            # "Since when" is the core's status (summary), a UTC ISO time.
+            self.assertRegex(status["summary"]["lastConnectionAt"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
             await harness.call("stop")
 
         asyncio.run(go())

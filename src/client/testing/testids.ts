@@ -71,6 +71,9 @@ export const TESTID = {
     coreCard: (id: string) => `testbed.core-card.${id}`,
     /** Folds the card to its header; `aria-expanded` says which. */
     coreCardToggle: (id: string) => `testbed.core-card.toggle.${id}`,
+    /** The core's counters (`<dl>`), and its `summary` (`data-key` on each entry). */
+    coreCardCounters: (id: string) => `testbed.core-card.counters.${id}`,
+    coreCardSummary: (id: string) => `testbed.core-card.summary.${id}`,
     /** An external core's replica table. */
     coreCardReplicas: (id: string) => `testbed.core-card.replicas.${id}`,
     /** One replica's row: `data-state`, `data-restarts`; its button (`aria-expanded`) opens the log. */

@@ -176,7 +176,9 @@ export function selectLogEvents(
         : filter.run;
   const fields = {
     ...(filter.core === undefined ? {} : { core: filter.core }),
-    ...(filter.kind === undefined ? {} : { kind: [filter.kind].flat() }),
+    ...(filter.kind === undefined
+      ? {}
+      : { kind: typeof filter.kind === 'string' ? filter.kind : [...filter.kind] }),
     ...(filter.level === undefined ? {} : { level: filter.level }),
     ...(filter.actor === undefined ? {} : { actor: filter.actor }),
     ...(filter.replica === undefined ? {} : { replica: filter.replica }),

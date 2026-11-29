@@ -203,6 +203,27 @@ describe('testbed_info', () => {
     expect(result.content[0]?.text).toContain('제어 락: 없음');
   });
 
+  test("a core's summary: in the manifest and testbed_info (sample lastConnectionAt null, then a time)", async () => {
+    const { connect, tcp, rest } = await startTestbed();
+    const agent = await connect('m18-agent');
+    const read = async () => {
+      const result = await agent.raw('testbed_info');
+      const info = result.structuredContent as {
+        cores: { id: string; summary?: Record<string, unknown> }[];
+      };
+      return { text: result.content[0]?.text ?? '', summary: info.cores[0]?.summary };
+    };
+    expect((await read()).summary).toEqual({ lastConnectionAt: null });
+    expect((await read()).text).toContain('  summary: lastConnectionAt=null');
+    await tcp();
+    const after = (await read()).summary?.lastConnectionAt;
+    expect(typeof after === 'string' && !Number.isNaN(Date.parse(after))).toBe(true);
+    const manifest = await rest('GET', '/manifest');
+    expect(
+      (manifest.body as { cores: { summary?: Record<string, unknown> }[] }).cores[0]?.summary,
+    ).toEqual({ lastConnectionAt: after });
+  });
+
   test('an open Run is brief: no configSnapshot', async () => {
     const { connect } = await startTestbed();
     const agent = await connect('m5-agent');

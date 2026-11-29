@@ -23,6 +23,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from testbed_core import Action, Context, Core, run  # noqa: E402
 
+
+def _utc_now() -> str:
+    """Now as a UTC ISO time with milliseconds, like the Bun side (`2026-11-28T03:20:02.969Z`)."""
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
 PREVIEW_BYTES = 64
 DEFAULT_PORT = 40002
 
@@ -82,6 +89,7 @@ class EchoCore(Core):
         self.open: dict[str, Connection] = {}
         self.next_conn = 1
         self.counters = self._zero()
+        self.last_connection_at: str | None = None
         self.actions = {
             "broadcast": Action(
                 title="Broadcast",
@@ -143,6 +151,7 @@ class EchoCore(Core):
         self._close_all("server")
         self.next_conn = 1
         self.counters = self._zero()
+        self.last_connection_at = None
 
     async def apply_config(self, config: dict[str, Any]) -> str:
         """A new port needs a new listener; the rest is read live."""
@@ -156,6 +165,7 @@ class EchoCore(Core):
         return {
             "endpoints": [{"name": "echo", "protocol": "tcp", "url": f"tcp://{host}:{port}"}],
             "counters": dict(self.counters),
+            "summary": {"lastConnectionAt": self.last_connection_at},
         }
 
     # ── Data plane ──────────────────────────────────────────────────────────
@@ -187,6 +197,7 @@ class EchoCore(Core):
         self.open[conn.id] = conn
         self.counters["connectionsOpen"] += 1
         self.counters["connectionsTotal"] += 1
+        self.last_connection_at = _utc_now()
         self.ctx.emit(
             "py-echo.connection.opened",
             f"conn {conn.id} opened from {remote}",

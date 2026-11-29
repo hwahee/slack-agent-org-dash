@@ -93,6 +93,53 @@ test('CoreAction on its own: broadcast runs and shows its result; under a lease 
   await lease.release();
 });
 
+test('a log drawn folded shows the latest rows when unfolded, and again after folding and unfolding', async ({
+  page,
+}) => {
+  await api('POST', '/runs', { body: { label: 'alt-folded-log' } });
+  await open(page);
+  const region = page.getByTestId(TESTID.testbed.collapsible('log'));
+  const list = region.getByRole('list');
+  // More rows than the viewport holds, all while the log is hidden; the last one is the close.
+  const client = await tcp();
+  for (let index = 0; index < 40; index += 1) {
+    client.send(`m${index};`);
+    await client.received(`m${index};`);
+  }
+  client.close();
+  await expect(list).toBeHidden();
+
+  const latest = async () => {
+    await expect(region.getByTestId(TESTID.testbed.eventLog.count)).toContainText(/^4\d events$/);
+    await expect
+      .poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+      .toBeLessThan(28);
+    // The region is below the page's fold: bring it up, then the last row is in sight.
+    await list.scrollIntoViewIfNeeded();
+    await expect(
+      list.getByRole('listitem').filter({ hasText: 'sample.connection.closed' }),
+    ).toBeInViewport();
+  };
+  await unfold(page, 'log');
+  await latest();
+  const toggle = page.getByTestId(TESTID.testbed.collapsibleToggle('log'));
+  await toggle.click();
+  await expect(list).toBeHidden();
+  await toggle.click();
+  await latest();
+
+  // Scrolled up (no longer following): folded and unfolded, it stays where it was.
+  await list.evaluate((el) => {
+    el.scrollTop = 200;
+  });
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(200);
+  await toggle.click();
+  await expect(list).toBeHidden();
+  await toggle.click();
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(200);
+  await expect(list.getByRole('listitem').first()).toBeVisible();
+});
+
 test('views: history goes to ?view=history and survives a reload; live takes view out of the address', async ({
   page,
 }) => {

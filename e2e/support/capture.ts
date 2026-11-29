@@ -30,6 +30,11 @@ export type CaptureExitCode = 0 | 1 | 2;
 interface CaptureRun {
   /** The testbed's preparation (`e2e/testbed.ts`); not used with `--url`. */
   setup: UiTestbedSetup;
+  /**
+   * The server it starts, when not this repository's (`src/server/index.ts`):
+   * another entry and env, with the same setup. Not used with `--url`.
+   */
+  server?: { entry: string; env: Record<string, string> };
   /** Called with the server it started, before any capture (tests read its environment). */
   onServer?: (testbed: LocalTestbed) => Promise<void> | void;
   log?: (line: string) => void;
@@ -117,7 +122,7 @@ async function captureScene(
 
 export async function runCapture(
   options: CaptureOptions,
-  { setup, onServer, log = console.log, error = console.error }: CaptureRun,
+  { setup, server, onServer, log = console.log, error = console.error }: CaptureRun,
 ): Promise<CaptureExitCode> {
   const all = await loadScenes();
   const scenes =
@@ -138,7 +143,7 @@ export async function runCapture(
   let target: SmokeTarget;
   if (options.url === undefined) {
     try {
-      testbed = await startSetupTestbed(setup);
+      testbed = await startSetupTestbed(setup, server ?? {});
     } catch (failure) {
       error(failure instanceof StartError ? failure.message : String(failure));
       return 2;

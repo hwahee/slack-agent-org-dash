@@ -8,14 +8,20 @@ import type { TestbedEvent } from '@shared/testbed/events';
 
 import { layout } from '../cores/layout';
 import { SelectListeners } from '../views/select-listeners';
+import { defaultLayout } from './default-layout';
 import { searchWithView, viewFromSearch } from './layout-view';
 
 const VIEWS = ['live', 'history'] as const;
 
 describe('layout', () => {
-  test("this repository's layout is the default one", () => {
-    expect(layout.id).toBe('default');
-    expect(layout.footer).toBeUndefined();
+  test('the default layout: id default, the shared footer kept', () => {
+    expect(defaultLayout.id).toBe('default');
+    expect(defaultLayout.footer).toBeUndefined();
+  });
+
+  // The testbed's own layout (cores/layout.tsx) may be any layout: only that it has a name.
+  test("the testbed's layout has an id", () => {
+    expect(layout.id).toMatch(/\S/);
   });
 });
 

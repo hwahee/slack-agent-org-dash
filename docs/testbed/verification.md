@@ -126,17 +126,18 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
 - 설정은 `playwright.config.ts`, 실행 스크립트는 `scripts/test-ui.ts`. 시험 파일 이름은 `.e2e.ts`라 `bun test` 대상이 아닙니다. `@playwright/test`는 개발 의존성이고 Chromium만 씁니다.
 - `bun run test:ui`는 아래 인스턴스를 빈 포트에 띄우고(`TESTBED_RUN_STORE=memory`, 코어 포트 `0`), 주소를 환경 변수로 넘겨 `playwright test`를 돌린 뒤 종료합니다. 뒤에 붙인 인자는 Playwright로 넘어갑니다(예: `bun run test:ui -- --project contract`, `bun run test:ui -g "lease"`). 서버를 띄우지 못하면 종료 코드 2입니다.
 
-  | 인스턴스      | 서버                                                                       | 코어                                        | 배치         | 주소 변수                     | 프로젝트                                         |
-  | ------------- | -------------------------------------------------------------------------- | ------------------------------------------- | ------------ | ----------------------------- | ------------------------------------------------ |
-  | `main`        | `src/server/testbed/smoke/server.ts` + `e2e/testbed.ts`                    | 이 레포의 `CORES`                           | 이 레포의 것 | `TESTBED_UI_URL`              | `contract`, `default-layout`, `sample`, `scenes` |
-  | `observer`    | `e2e/fixtures/server.ts`(`FIXTURE_CORES=observer`)                         | 관찰 코어(`OBSERVER_TICK_MS=300`)           | 기본 배치    | `TESTBED_UI_OBSERVER_URL`     | `contract-observer`                              |
-  | `observerAlt` | `e2e/fixtures/server.ts`(`observer`, `FIXTURE_LAYOUT=alt`)                 | 관찰 코어                                   | 시험용 배치  | `TESTBED_UI_OBSERVER_ALT_URL` | `contract-observer-alt`                          |
-  | `alt`         | `e2e/fixtures/server.ts`(`FIXTURE_LAYOUT=alt`)                             | 샘플 코어                                   | 시험용 배치  | `TESTBED_UI_ALT_URL`          | `contract-alt`, `alt-layout`                     |
-  | `worker`      | `e2e/fixtures/server.ts`(`FIXTURE_CORES=worker`, `FAKE_REMOTE_REPLICAS=2`) | 샘플 코어 + 워커 코어 `fake-remote`(자리 2) | 기본 배치    | `TESTBED_UI_WORKER_URL`       | `external`(`worker.e2e.ts`)                      |
-  | `workerIdle`  | `worker`와 같음(워커가 붙지 않음)                                          | 샘플 코어 + `fake-remote`(빈 자리 2)        | 기본 배치    | `TESTBED_UI_WORKER_IDLE_URL`  | `contract-worker`                                |
-  | (`py`)        | `smoke/server.ts`(`TESTBED_EXAMPLE_CORES=py-echo PY_ECHO_REPLICAS=2`)      | 샘플 코어 + `py-echo` 복제 2                | 기본 배치    | `TESTBED_UI_PY_URL`           | `external`                                       |
+  | 인스턴스      | 서버                                                                                               | 코어                                        | 배치         | 주소 변수                     | 프로젝트                                         |
+  | ------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------ | ----------------------------- | ------------------------------------------------ |
+  | `main`        | `src/server/testbed/smoke/server.ts` + `e2e/testbed.ts`                                            | 이 레포의 `CORES`                           | 이 레포의 것 | `TESTBED_UI_URL`              | `contract`, `default-layout`, `sample`, `scenes` |
+  | `observer`    | `e2e/fixtures/server.ts`(`FIXTURE_CORES=observer`)                                                 | 관찰 코어(`OBSERVER_TICK_MS=300`)           | 기본 배치    | `TESTBED_UI_OBSERVER_URL`     | `contract-observer`                              |
+  | `observerAlt` | `e2e/fixtures/server.ts`(`observer`, `FIXTURE_LAYOUT=alt`)                                         | 관찰 코어                                   | 시험용 배치  | `TESTBED_UI_OBSERVER_ALT_URL` | `contract-observer-alt`                          |
+  | `alt`         | `e2e/fixtures/server.ts`(`FIXTURE_LAYOUT=alt`)                                                     | 샘플 코어                                   | 시험용 배치  | `TESTBED_UI_ALT_URL`          | `contract-alt`, `alt-layout`                     |
+  | `worker`      | `e2e/fixtures/server.ts`(`FIXTURE_CORES=worker`, `FAKE_REMOTE_REPLICAS=2`)                         | 샘플 코어 + 워커 코어 `fake-remote`(자리 2) | 기본 배치    | `TESTBED_UI_WORKER_URL`       | `external`(`worker.e2e.ts`)                      |
+  | `workerIdle`  | `worker`와 같음(워커가 붙지 않음)                                                                  | 샘플 코어 + `fake-remote`(빈 자리 2)        | 기본 배치    | `TESTBED_UI_WORKER_IDLE_URL`  | `contract-worker`                                |
+  | (`py`)        | `e2e/fixtures/server.ts`(`FIXTURE_CORES=none`, `TESTBED_EXAMPLE_CORES=py-echo PY_ECHO_REPLICAS=2`) | `py-echo` 복제 2                            | 기본 배치    | `TESTBED_UI_PY_URL`           | `external`                                       |
 
-  테스트베드 레포에서는 `main`이 그 테스트베드의 코어·배치·어댑터라 계약 시험이 그 테스트베드에서 그대로 돕니다. 나머지는 공통 런타임의 자기 확인이라 다운스트림에서도 돌지만 테스트베드 코어와 무관합니다.
+  테스트베드 레포에서는 `main`이 그 테스트베드의 코어·배치·어댑터라 계약 시험이 그 테스트베드에서 그대로 돕니다. 나머지는 공통 런타임의 자기 확인이라 다운스트림에서도 돌지만 테스트베드 코어·배치와 무관합니다.
+  "기본 배치"(`FIXTURE_LAYOUT=default`)는 테스트베드의 `cores/layout.tsx`가 아니라 고정 진입점 `e2e/fixtures/default-layout/`(`<App layout={defaultLayout} />`, `cores/layout.css` 없이)입니다. 그래서 배치를 바꾼 테스트베드에서도 `default` 어댑터를 쓰는 프로젝트가 그대로 돕니다.
 
 - `main`에는 테스트베드 소유 파일 `e2e/testbed.ts`의 준비(`setup.env`와, 서버를 띄우기 전에 한 번 부르는 `setup.prepare({ rootDir, tmpDir })`가 돌려준 env)를 더합니다. 상대 경로는 저장소 루트(서버의 작업 디렉터리) 기준이고, `tmpDir`은 서버를 멈출 때 지웁니다. 다른 인스턴스에는 더하지 않습니다. 타입과 합치는 함수는 `e2e/support/testbed-setup.ts`(공통 런타임)입니다.
 - `py`는 `python3`(3.11 이상)이 있을 때만 뜹니다. 없으면 `external`의 시험은 건너뛰고(이유는 `TESTBED_UI_PYTHON_MISSING`), `TESTBED_REQUIRE_PYTHON=1`이면 실패합니다.
@@ -187,7 +188,7 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
 
 ### 5.4 다운스트림 흉내
 
-`bun run test:downstream`(`src/server/testbed/downstream.integration.test.ts`)은 이 작업 트리를 임시 사본으로 복사해 `package.json`의 `name`을 `testbed-demo`로, `PORT_BLOCK`을 `40990`으로, `CORES`를 관찰 코어 하나로 바꾼 뒤 `bun test`(Python 시험 제외: `TESTBED_SKIP_PYTHON=1`), `bun run testbed:smoke`, `bun run test:ui`가 통과하는지 봅니다. UI에서는 샘플 코어 시험이 건너뛰고 계약 시험이 관찰 코어로 통과해야 합니다. 몇 분 걸리므로 `TESTBED_DOWNSTREAM=1`일 때만 돌고(UI는 `TESTBED_DOWNSTREAM_UI=1`), CI가 돌립니다.
+`bun run test:downstream`(`src/server/testbed/downstream.integration.test.ts`)은 이 작업 트리를 임시 사본으로 복사해 `package.json`의 `name`을 `testbed-demo`로, `PORT_BLOCK`을 `40990`으로, `CORES`를 관찰 코어 하나로, 배치를 시험용 배치 `alt`로(`cores/layout.tsx`·`cores/layout.css`·`e2e/layout/adapter.ts`) 바꾼 뒤 `bun test`(Python 시험 제외: `TESTBED_SKIP_PYTHON=1`), `bun run testbed:smoke`, `bun run test:ui`, `bun run test:capture`가 통과하는지 봅니다. UI에서는 샘플 코어 시험이 건너뛰고, 계약 시험이 관찰 코어와 그 배치로 통과하고, 공통 런타임의 인스턴스(`contract-observer`, `contract-worker`)도 기본 배치로 통과해야 합니다. 몇 분 걸리므로 `TESTBED_DOWNSTREAM=1`일 때만 돌고(UI는 `TESTBED_DOWNSTREAM_UI=1`), CI가 돌립니다.
 
 ### 5.5 장면 시험과 헬퍼
 
@@ -246,7 +247,7 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
 - 테마는 라이트·다크 둘 다(`localStorage`의 `app.theme`), 화면 언어는 `ko`, 시간대는 `Asia/Seoul`입니다.
 - 파일 이름은 `<out>/<scene>/<너비>-<theme>[-<view>][-lease].png`입니다. 장면마다 `<out>/<scene>/index.md`(장면 제목, 근거, 파일 목록)를 함께 남기므로 PR에 그대로 붙입니다. 같은 장면을 다시 캡처하면 그 폴더를 비우고 씁니다.
 - 종료 코드: 성공 `0`, 없는 장면 이름이면 `1`(있는 장면 목록 출력), 서버를 띄우지 못하면 `2`.
-- 시험: 옵션·파일 이름·`index.md`는 `src/server/testbed/scenes/capture.test.ts`, 실제 캡처(`sample-busy` 6장과 `--lease` 12장, 없는 장면, `prepare`의 env가 캡처 서버에 닿음)는 `bun run test:capture`(`e2e/support/capture.integration.test.ts`, Chromium이 필요해 `TESTBED_CAPTURE=1`일 때만 돎)이고 CI가 돌립니다.
+- 시험: 옵션·파일 이름·`index.md`는 `src/server/testbed/scenes/capture.test.ts`, 실제 캡처(`sample-busy` 6장과 `--lease` 12장, 없는 장면, `prepare`의 env가 캡처 서버에 닿음)는 `bun run test:capture`(`e2e/support/capture.integration.test.ts`, Chromium이 필요해 `TESTBED_CAPTURE=1`일 때만 돎)이고 CI가 돌립니다. 이 시험의 캡처 서버는 샘플 코어와 기본 배치의 변형 서버(`e2e/fixtures/server.ts`, `FIXTURE_CORES=sample`)라 샘플 코어를 뺀 테스트베드에서도 돕니다.
 
 ### 6.3 검토
 

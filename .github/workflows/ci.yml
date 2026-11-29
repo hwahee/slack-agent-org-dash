@@ -97,6 +97,8 @@ jobs:
   # The testbed with remote Python workers in docker compose (docs/spec.md §11
   # M22): build both images, start them, run the MCP smoke from outside. The
   # workers' data plane stays in the compose network (that scenario says so).
+  # 40000 is the port block (+0); a testbed with its own block changes it here
+  # and in examples/python-core/compose.yaml.
   compose:
     runs-on: ubuntu-latest
     steps:
@@ -147,7 +149,8 @@ jobs:
   # Builds the Docker image, runs the MCP smoke against a container of it and
   # pushes it to GHCR — only for pushes to main, and only after the `ci` job
   # above passed (docs/testbed/architecture.md §8).
-  # A testbed repository changes only IMAGE.
+  # A testbed repository changes IMAGE, and the port block 40000–40009 below
+  # when its block is another one (docs/testbed/ports.md).
   image:
     needs: ci
     if: github.ref == 'refs/heads/main'

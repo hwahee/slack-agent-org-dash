@@ -6,6 +6,7 @@
 
 | 날짜       | 바뀐 절                                                                                                                                                                                                                                                                    | 영향받는 마일스톤 |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 2026-11-29 | 2절: P6 후속(이슈 #30): 기본 배치 고정 진입점, `FIXTURE_CORES=none`, 숨긴 채 그린 `EventLog`, 캡처 시험 서버, 포트 블록 안내. 11절 M19: 다운스트림 흉내에 배치 변경과 `test:capture` 추가                                                                                  | M16–M20, M22      |
 | 2026-11-28 | 2절: M17 결과(시험 변형을 띄우는 방법)                                                                                                                                                                                                                                     | M17               |
 | 2026-11-28 | 2절: M15 결과(공통 시험 하드코딩을 첫 테스트베드와 같은 형태로, 샘플 코어 이벤트 타입 이동, `e2e/testbed.ts` env 확인 방법, 다운스트림 흉내 실행 방법)                                                                                                                     | M15               |
 | 2026-11-28 | 11절: P5(M21–M23 원격 워커 전송, Python 워커 실행기와 docker compose 예제, 표면 반영) 추가. 12절에서 원격 워커 항목 삭제                                                                                                                                                   | M21–M23           |
@@ -58,6 +59,12 @@
   - 샘플 코어의 이벤트 타입도 `src/shared/testbed/testing/sample-core/events.ts`로 옮겼습니다(테스트베드가 `cores/`를 정리하다 지우지 않게).
   - `e2e/testbed.ts`의 env가 서버에 닿는지는 시작한 서버 프로세스의 `/proc/<pid>/environ`을 읽어 확인합니다(`e2e/support/testbed-setup.test.ts`, Linux에서만 돎). 서버에 시험 전용 경로를 두지 않았습니다.
   - 다운스트림 흉내는 `bun run test:downstream`(`src/server/testbed/downstream.integration.test.ts`, `TESTBED_DOWNSTREAM=1`일 때만)이고 CI가 돌립니다. Python 시험은 `TESTBED_SKIP_PYTHON=1`로 뺍니다.
+- **P6 후속 (이슈 #30)**: 배치를 바꾸고 샘플 코어를 뺀 첫 테스트베드에서 공통 시험·예제가 깨진 다섯 곳을 고쳤습니다.
+  - `layout.test.ts`는 기본 배치의 모양을 `defaultLayout`에서 직접 보고, `cores/layout`에는 id가 비어 있지 않은지만 봅니다.
+  - 변형 서버의 `FIXTURE_LAYOUT=default`는 테스트베드의 `cores/layout.tsx`가 아니라 고정 진입점 `e2e/fixtures/default-layout/`(`defaultLayout`)를 그립니다. 공통 런타임의 인스턴스(`observer`, `worker`, `py`)는 테스트베드의 코어·배치와 무관하게 뜹니다. `py` 인스턴스는 `FIXTURE_CORES=none`(자기 코어 없음, 예제 코어만)입니다.
+  - `EventLog`는 숨긴 채 그려졌다가 보이게 될 때 따라가던 중이면 맨 아래로 내려가고, 사람이 올려 둔 자리는 지킵니다(`alt-layout`의 접힌 로그로 시험).
+  - 화면 캡처 시험(`test:capture`)은 샘플 코어가 등록된 변형 서버(`FIXTURE_CORES=sample`)에서 돕니다.
+  - 포트 블록 40000은 `examples/python-core/compose.yaml`과 CI `compose`·`image` 작업에도 있습니다. 바꾸는 법은 업그레이드 가이드 [2026-11 P6 후속](upgrade-guides/2026-11-p6-followup.md)에 적었습니다(compose가 포트 변수를 받게 하지는 않음).
 
 ## 3. 구성
 
@@ -1055,7 +1062,7 @@
 **수용 기준**
 
 - 계약 시험 0–10번이 `contract`, `contract-observer`, `contract-observer-alt`, `contract-alt`에서 통과합니다. `observer` 인스턴스에서는 6번이 `peek`(읽기 전용)으로, 7번이 건너뜀으로 통과합니다.
-- **샘플 코어 없는 다운스트림 흉내**(M15의 임시 사본 방식 재사용): 서버 `CORES`를 관찰 코어만으로 바꾼 사본에서 `bun run test:ui`가 실패 0건(샘플 코어 시험은 건너뜀, 계약 시험은 관찰 코어로 통과).
+- **샘플 코어 없는 다운스트림 흉내**(M15의 임시 사본 방식 재사용): 서버 `CORES`를 관찰 코어만으로, 배치를 시험용 배치로 바꾼 사본에서 `bun run test:ui`가 실패 0건(샘플 코어 시험은 건너뜀, 계약 시험은 관찰 코어와 그 배치로 통과, `contract-observer`·`contract-worker`는 기본 배치로 통과). 같은 사본에서 `bun run test:capture`도 통과합니다(이슈 #30).
 - `collectLockViolations`가 시험용 배치의 `?variant=unsafe-button`에서 위반 1건(그 버튼의 PATCH)을 보고하는 시험이 통과합니다.
 - 기본 배치 시험이 기본 배치에서 통과하고, `contract-alt` 실행에서는 건너뜁니다.
 - 장면 헬퍼 시험: `expectInFirstView`가 첫 화면 안 요소에 통과, 스크롤해야 보이는 요소·접힌 영역 안 요소·다른 요소에 가린 요소에 실패(시험용 배치로 확인).

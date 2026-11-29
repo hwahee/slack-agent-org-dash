@@ -37,7 +37,7 @@ UI 시험을 **계약 시험**(어떤 배치에서도 도는 공통 시험)과 *
    - 샘플 코어를 등록하고 있었다면 import 경로가 `../testing/sample-core`로 바뀝니다.
    - 등록을 뺐다면 남아 있는 `src/server/testbed/cores/sample/` 폴더를 지웁니다(업스트림에서 이미 옮겨짐).
    - `bun run check`
-2. **포트 블록** `src/server/testbed/cores/port-block.ts`를 자기 블록으로 바꿉니다([../testbed/ports.md](../testbed/ports.md) 대장의 값). `Dockerfile`·`.env.example`의 포트와 맞춥니다.
+2. **포트 블록** `src/server/testbed/cores/port-block.ts`를 자기 블록으로 바꿉니다([../testbed/ports.md](../testbed/ports.md) 대장의 값). `Dockerfile`·`.env.example`의 포트와 맞춥니다. 예제 compose와 CI의 포트는 [2026-11 P6 후속](2026-11-p6-followup.md) 2절 2번을 봅니다.
    - `bun run check`
 3. **UI 시험 서버의 준비** `e2e/testbed.ts`: UI 시험과 캡처 서버에 env나 사전 준비(합성 데이터 등)가 필요하면 `env`·`prepare`에 넣습니다.
 4. **배치**

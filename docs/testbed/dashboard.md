@@ -217,7 +217,7 @@ interface DashboardLayout {
 | `formatLocalTime`, `formatRelative`, `formatDuration`                                                                                      | 시각 표시(로컬 시각 `HH:MM:SS.mmm`, "3분 전", 경과 `mm:ss`)                                                                                                                                             |
 
 - **import 제한**(ESLint): `src/client/testbed/cores/**`와 `e2e/fixtures/**`의 클라이언트 코드(`.tsx`)는 `src/client/testbed/`에서 `widgets.ts`와 `registry.ts`만 가져옵니다. `dashboard/`·`views/`·`editing/`·`store/`와 `src/client/api/`를 직접 가져오면 오류입니다. `src/client/ui/`(오버레이 규칙은 그대로), `src/client/i18n/`, `src/client/testing/testids.ts`, `@shared/*`는 허용합니다. 클라이언트의 다른 경계(서버 런타임 코드 금지 등)도 그대로 걸립니다.
-- 공통 위젯은 처음부터 숨겨진 곳(접힌 영역, 다른 보기)에 그려져도 동작합니다. 크기를 재는 위젯(가상 스크롤)은 크기가 바뀌면(0에서 바뀔 때 포함) 다시 잽니다.
+- 공통 위젯은 처음부터 숨겨진 곳(접힌 영역, 다른 보기)에 그려져도 동작합니다. 크기를 재는 위젯(가상 스크롤)은 크기가 바뀌면(0에서 바뀔 때 포함) 다시 잽니다. `EventLog`는 보이게 될 때(처음 펼 때, 접었다 다시 펼 때) 최신 행을 따라가던 중이면 맨 아래로 내려가고, 사람이 위로 올려 두었으면 그 자리로 돌아갑니다(시험: `e2e/fixtures/alt-layout/`의 접힌 "All" 로그).
 - **`data-operate`**: `OperateButton`이 그리는 버튼에는 `data-operate`가 붙습니다(락과 무관한 버튼 `lockable={false}`는 `data-operate="unlocked"`). 화면의 조작 컨트롤을 모두 찾을 때 씁니다.
 
 ### 4.2 `EventLog` props

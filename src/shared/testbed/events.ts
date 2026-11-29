@@ -123,21 +123,27 @@ export const eventFilterSchema = s.object({
 /** Validates a filter from a request (JSON body, or query string values coerced by the caller). */
 export const eventFilterValidator = toValidator(eventFilterSchema);
 
-/** `prefix` without its trailing dots: `sample.data.` is `sample.data`. */
-function trimDots(prefix: string): string {
-  return prefix.replace(/\.+$/, '');
+const DOT = 46;
+
+/** Whether `kind` is `raw` (trailing dots ignored) or under it. Called per event: no allocation. */
+function underPrefix(kind: string, raw: string): boolean {
+  let end = raw.length;
+  while (end > 0 && raw.charCodeAt(end - 1) === DOT) end -= 1;
+  const prefix = end === raw.length ? raw : raw.slice(0, end);
+  return (
+    kind === prefix ||
+    (kind.length > end && kind.charCodeAt(end) === DOT && kind.startsWith(prefix))
+  );
 }
 
 /**
  * Whether `kind` is under the prefix — or, for several, under any of them
- * (equal to it, or starting with it and a `.`).
+ * (equal to it, or starting with it and a `.`; a trailing `.` changes nothing).
  */
 export function kindMatches(kind: string, prefixes: string | readonly string[]): boolean {
-  const list = typeof prefixes === 'string' ? [prefixes] : prefixes;
-  return list.some((raw) => {
-    const prefix = trimDots(raw);
-    return kind === prefix || kind.startsWith(`${prefix}.`);
-  });
+  if (typeof prefixes === 'string') return underPrefix(kind, prefixes);
+  for (const prefix of prefixes) if (underPrefix(kind, prefix)) return true;
+  return false;
 }
 
 /**

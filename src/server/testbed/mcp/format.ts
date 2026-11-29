@@ -25,12 +25,22 @@ export function eventLinesText(lines: readonly EventLine[]): string {
 
 /**
  * `sample running tcp://127.0.0.1:40001 actions: broadcast`; an external core
- * adds its replicas: `py-echo running x2 (r0 running pid 123, r1 running pid 124) …`.
+ * adds its replicas: `py-echo running x2 (r0 running pid 123, r1 running pid 124) …`;
+ * a worker core its slots: `py-echo-remote idle worker 1/2 (r0 running worker-a@10.0.0.5, r1 waiting) …`.
  */
 export function coreText(core: CoreStatus, actions: readonly string[]): string {
   const parts = [core.id, core.state];
   if (core.detail !== undefined) parts.push(`(${core.detail})`);
-  if (core.external && core.replicas) {
+  if (core.transport === 'worker' && core.replicas) {
+    const slots = core.replicas;
+    const each = slots.map((slot) =>
+      slot.worker === undefined
+        ? `${slot.id} ${slot.detail === 'disconnected' ? 'disconnected' : 'waiting'}`
+        : `${slot.id} ${slot.state} ${slot.worker.name}@${slot.worker.remoteAddress}`,
+    );
+    const filled = slots.filter((slot) => slot.worker !== undefined).length;
+    parts.push(`worker ${filled}/${slots.length}`, `(${each.join(', ')})`);
+  } else if (core.external && core.replicas) {
     const each = core.replicas.map((replica) =>
       [
         replica.id,
@@ -55,6 +65,12 @@ export function coreLogText(log: CoreLog): string {
       ),
     )
     .join('\n');
+}
+
+/** A core's summary under its line: `  summary: lastConnectionAt=2026-…Z, mode=idle`. */
+export function summaryText(summary: Record<string, string | number | boolean | null>): string {
+  const pairs = Object.entries(summary).map(([key, value]) => `${key}=${String(value)}`);
+  return `  summary: ${pairs.length === 0 ? '(empty)' : pairs.join(', ')}`;
 }
 
 export function runText(run: RunMeta | null): string {

@@ -5,7 +5,7 @@
  * `CoreInstance` and hands it a `CoreContext`. Every core config carries the
  * common fields in `BaseCoreConfig`.
  */
-import type { CoreEndpoint, CoreKind, FaultKind } from '@shared/testbed/core';
+import type { CoreEndpoint, CoreKind, CoreSummary, FaultKind } from '@shared/testbed/core';
 import type { Caller } from '@shared/testbed/events';
 import type { FaultRule } from '@shared/testbed/faults';
 import type { RunMeta } from '@shared/testbed/runs';
@@ -64,7 +64,16 @@ export interface CoreInstance {
    * `restart-required` when it only takes effect on the next start.
    */
   applyConfig(next: unknown): Promise<'applied' | 'restart-required'>;
-  status(): { endpoints: CoreEndpoint[]; counters: Record<string, number> };
+  /**
+   * Endpoints, counters and, optionally, `summary`: current values that are
+   * not counts (a state name, "since when" as a UTC ISO time). What is true
+   * now goes here; events are a record (docs/testbed/core-contract.md §3).
+   */
+  status(): {
+    endpoints: CoreEndpoint[];
+    counters: Record<string, number>;
+    summary?: CoreSummary;
+  };
 }
 
 /** @public part of the core contract (`CoreDefinition.actions`) */

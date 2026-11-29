@@ -34,18 +34,18 @@
 
 `queryEvents`, `waitFor`, `check`가 같은 필터를 씁니다.
 
-| 필드            | 뜻                                                         |
-| --------------- | ---------------------------------------------------------- |
-| `runId`         | Run 지정. `'current'`는 열린 Run                           |
-| `core`          | 코어 id                                                    |
-| `kind`          | kind 접두사. `llm.completion`이면 그 아래 전부             |
-| `level`         | 이 수준 이상                                               |
-| `actor`         | 행위 주체                                                  |
-| `correlationId` | 같은 묶음                                                  |
-| `replica`       | 외부 코어의 복제(`r0`, `r1`, …)                            |
-| `text`          | summary 부분 일치                                          |
-| `after`         | 커서 `<instanceId>:<seq>` 다음부터([events.md](events.md)) |
-| `limit`         | 기본 50, 상한 500                                          |
+| 필드            | 뜻                                                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runId`         | Run 지정. `'current'`는 열린 Run                                                                                                                                        |
+| `core`          | 코어 id                                                                                                                                                                 |
+| `kind`          | kind 접두사(문자열) 또는 접두사 여러 개(배열, 그중 하나에 맞으면 통과). `llm.completion`이면 그 자신과 그 아래 전부, 끝의 `.`은 있어도 없어도 같음. 빈 배열은 검증 오류 |
+| `level`         | 이 수준 이상                                                                                                                                                            |
+| `actor`         | 행위 주체                                                                                                                                                               |
+| `correlationId` | 같은 묶음                                                                                                                                                               |
+| `replica`       | 외부 코어의 복제(`r0`, `r1`, …)                                                                                                                                         |
+| `text`          | summary 부분 일치                                                                                                                                                       |
+| `after`         | 커서 `<instanceId>:<seq>` 다음부터([events.md](events.md))                                                                                                              |
+| `limit`         | 기본 50, 상한 500                                                                                                                                                       |
 
 ## 2. 제어 락
 
@@ -86,23 +86,23 @@
 
 ## 3. REST — `/testbed/api`
 
-| 메서드·경로                            | 내용                                                 |
-| -------------------------------------- | ---------------------------------------------------- |
-| `GET /manifest`                        | §6                                                   |
-| `GET /status`                          | 코어 상태, 열린 Run, 락                              |
-| `GET /cores/:core/config`              | 설정 조회                                            |
-| `PATCH /cores/:core/config`            | 부분 패치. 응답에 `applied` 또는 `restart-required`  |
-| `POST /cores/:core/{start,stop,reset}` | `:core`를 `_all`로 쓰면 전체                         |
-| `POST /cores/:core/actions/:name`      | 코어 액션. 외부 코어는 `?replica=r1`로 복제 하나에만 |
-| `GET /cores/:core/log?replica=`        | `getCoreLog`. `replica`를 빼면 모든 복제             |
-| `POST /runs`                           | Run 시작                                             |
-| `POST /runs/current/end`               | Run 종료                                             |
-| `GET /runs` · `GET /runs/:id`          | 목록과 요약                                          |
-| `GET /runs/:id/export`                 | JSONL 스트림                                         |
-| `GET /events?…filter&after&limit`      | 조회(§1.2)                                           |
-| `GET /events/:id`                      | 전체 payload. `:id`는 이벤트 id                      |
-| `POST /wait` · `POST /check`           | §4와 같음                                            |
-| `POST /lease` · `DELETE /lease`        | 락 획득·해제(§2.2)                                   |
+| 메서드·경로                            | 내용                                                                 |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `GET /manifest`                        | §6                                                                   |
+| `GET /status`                          | 코어 상태, 열린 Run, 락                                              |
+| `GET /cores/:core/config`              | 설정 조회                                                            |
+| `PATCH /cores/:core/config`            | 부분 패치. 응답에 `applied` 또는 `restart-required`                  |
+| `POST /cores/:core/{start,stop,reset}` | `:core`를 `_all`로 쓰면 전체                                         |
+| `POST /cores/:core/actions/:name`      | 코어 액션. 외부 코어는 `?replica=r1`로 복제 하나에만                 |
+| `GET /cores/:core/log?replica=`        | `getCoreLog`. `replica`를 빼면 모든 복제                             |
+| `POST /runs`                           | Run 시작                                                             |
+| `POST /runs/current/end`               | Run 종료                                                             |
+| `GET /runs` · `GET /runs/:id`          | 목록과 요약                                                          |
+| `GET /runs/:id/export`                 | JSONL 스트림                                                         |
+| `GET /events?…filter&after&limit`      | 조회(§1.2). `kind`는 여러 번 줄 수 있음(`?kind=a&kind=b`, 그중 하나) |
+| `GET /events/:id`                      | 전체 payload. `:id`는 이벤트 id                                      |
+| `POST /wait` · `POST /check`           | §4와 같음                                                            |
+| `POST /lease` · `DELETE /lease`        | 락 획득·해제(§2.2)                                                   |
 
 - 오류는 보일러플레이트의 에러 엔벨로프(`src/shared/api/errors.ts`)를 따릅니다. 추가 코드:
 
@@ -149,23 +149,23 @@
 
 모든 도구는 제어 서비스 함수(§1)를 부르기만 합니다. 입력 검증기는 REST와 같은 것(`src/server/testbed/control/inputs.ts`)을 쓰고, 그 JSON Schema가 도구의 `inputSchema`입니다.
 
-| 도구                       | 입력                                                                                                              | `structuredContent`                                                                                                                                   | 락     |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `testbed_info`             | `{}`                                                                                                              | `{ name, version, instanceId, cores:[{id, kind, state, endpoints, actions:[name], external?, replicas?:[{id, state, pid?, restarts}]}], run, lease }` | –      |
-| `get_core_log`             | `{ core, replica? }`                                                                                              | `getCoreLog`의 결과(§3 `GET /cores/:core/log`)                                                                                                        | –      |
-| `get_config`               | `{ core }`                                                                                                        | 설정 객체                                                                                                                                             | –      |
-| `set_config`               | `{ core, patch }`                                                                                                 | `{ result: 'applied' \| 'restart-required', config }`                                                                                                 | ●      |
-| `start` / `stop` / `reset` | `{ core?: string }` (생략하면 `_all`)                                                                             | `{ cores: CoreStatus[] }`                                                                                                                             | ●      |
-| `start_run`                | `{ label, seed?, configOverrides?, endActive? }`                                                                  | `RunMeta`                                                                                                                                             | ●      |
-| `end_run`                  | `{}`                                                                                                              | `RunMeta`(요약 포함)                                                                                                                                  | ●      |
-| `query_events`             | 이벤트 필터 전체(`runId`, `core`, `kind`, `level`, `actor`, `correlationId`, `replica`, `text`, `after`, `limit`) | `{ events: EventLine[], nextCursor, total }` — payload 없음                                                                                           | –      |
-| `get_event`                | `{ id }`                                                                                                          | 이벤트 전체                                                                                                                                           | –      |
-| `wait_for`                 | `{ filter, count?: 1, timeoutMs?: 30000 }` (상한 120000)                                                          | `{ matched, timedOut, events: EventLine[] }`                                                                                                          | –      |
-| `check`                    | `{ filter, expect, label? }`                                                                                      | `{ pass, matched, sample: EventLine[] }`                                                                                                              | –      |
-| `export_run`               | `{ runId?: string }` (생략하면 열린 Run, 없으면 가장 최근에 닫힌 Run)                                             | `{ runId, url, path? }` — `url`은 `TESTBED_PUBLIC_URL` 기준 export 주소, `path`는 file 저장소일 때 파일 경로                                          | –      |
-| `acquire_control`          | `{}`                                                                                                              | `{ expiresAt }`                                                                                                                                       | –      |
-| `release_control`          | `{}`                                                                                                              | `{ released }`                                                                                                                                        | –      |
-| `<core>_<action>`          | 액션의 `input`                                                                                                    | 액션의 출력(객체가 아니면 `{ result }`)                                                                                                               | 액션별 |
+| 도구                       | 입력                                                                                                              | `structuredContent`                                                                                                                                                                                | 락     |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `testbed_info`             | `{}`                                                                                                              | `{ name, version, instanceId, cores:[{id, kind, state, endpoints, actions:[name], external?, transport?, replicas?:[{id, state, detail?, pid?, restarts, worker?, waitingSince?}]}], run, lease }` | –      |
+| `get_core_log`             | `{ core, replica? }`                                                                                              | `getCoreLog`의 결과(§3 `GET /cores/:core/log`)                                                                                                                                                     | –      |
+| `get_config`               | `{ core }`                                                                                                        | 설정 객체                                                                                                                                                                                          | –      |
+| `set_config`               | `{ core, patch }`                                                                                                 | `{ result: 'applied' \| 'restart-required', config }`                                                                                                                                              | ●      |
+| `start` / `stop` / `reset` | `{ core?: string }` (생략하면 `_all`)                                                                             | `{ cores: CoreStatus[] }`                                                                                                                                                                          | ●      |
+| `start_run`                | `{ label, seed?, configOverrides?, endActive? }`                                                                  | `RunMeta`                                                                                                                                                                                          | ●      |
+| `end_run`                  | `{}`                                                                                                              | `RunMeta`(요약 포함)                                                                                                                                                                               | ●      |
+| `query_events`             | 이벤트 필터 전체(`runId`, `core`, `kind`, `level`, `actor`, `correlationId`, `replica`, `text`, `after`, `limit`) | `{ events: EventLine[], nextCursor, total }` — payload 없음                                                                                                                                        | –      |
+| `get_event`                | `{ id }`                                                                                                          | 이벤트 전체                                                                                                                                                                                        | –      |
+| `wait_for`                 | `{ filter, count?: 1, timeoutMs?: 30000 }` (상한 120000)                                                          | `{ matched, timedOut, events: EventLine[] }`                                                                                                                                                       | –      |
+| `check`                    | `{ filter, expect, label? }`                                                                                      | `{ pass, matched, sample: EventLine[] }`                                                                                                                                                           | –      |
+| `export_run`               | `{ runId?: string }` (생략하면 열린 Run, 없으면 가장 최근에 닫힌 Run)                                             | `{ runId, url, path? }` — `url`은 `TESTBED_PUBLIC_URL` 기준 export 주소, `path`는 file 저장소일 때 파일 경로                                                                                       | –      |
+| `acquire_control`          | `{}`                                                                                                              | `{ expiresAt }`                                                                                                                                                                                    | –      |
+| `release_control`          | `{}`                                                                                                              | `{ released }`                                                                                                                                                                                     | –      |
+| `<core>_<action>`          | 액션의 `input`                                                                                                    | 액션의 출력(객체가 아니면 `{ result }`)                                                                                                                                                            | 액션별 |
 
 - `EventLine`은 `{ id, ts, level, kind, summary, correlationId? }`입니다(`src/shared/testbed/events.ts`의 `toEventLine`).
 - `query_events`의 `total`은 커서 뒤에서 필터에 맞는 이벤트 수(`limit`을 넘는 것 포함)이고, `nextCursor`는 마지막으로 돌려준 이벤트의 id(없으면 `after` 그대로)입니다.
@@ -180,7 +180,7 @@
   - 입력 검증은 SDK가 아니라 제어 서비스 쪽 검증기가 하므로 실패도 같은 형식(`VALIDATION_ERROR`)입니다. 그래서 SDK의 저수준 `Server`에 `tools/list`·`tools/call` 처리기를 직접 답니다.
 - **이벤트 한 줄 형식**(`query_events`, `wait_for`, `check`의 `content`): `<id> <HH:MM:SS.mmm> <level> <kind> <summary>`. 시각은 UTC입니다.
 - `testbed_info`의 `structuredContent.run`은 열린 Run의 메타에서 `configSnapshot`(모든 코어의 설정)을 뺀 것입니다. 설정 스냅숏은 `start_run`의 결과와 REST `GET /runs/current`에 있습니다.
-- `testbed_info`의 `content`는 이름·버전·instanceId 한 줄, 코어마다 한 줄(`sample running tcp://127.0.0.1:40001 actions: broadcast`), 열린 Run 한 줄, 락 보유자 한 줄입니다. 외부 코어 줄은 상태 뒤에 복제 수와 복제별 상태를 덧붙입니다(`py-echo running x2 (r0 running pid 123, r1 running pid 124) tcp://… actions: broadcast`).
+- `testbed_info`의 `content`는 이름·버전·instanceId 한 줄, 코어마다 한 줄(`sample running tcp://127.0.0.1:40001 actions: broadcast`), 열린 Run 한 줄, 락 보유자 한 줄입니다. 외부 코어 줄은 상태 뒤에 복제 수와 복제별 상태를 덧붙입니다(`py-echo running x2 (r0 running pid 123, r1 running pid 124) tcp://… actions: broadcast`). 워커 코어 줄은 붙은 워커 수/자리 수와 자리별 상태를 덧붙입니다(`py-echo-remote idle worker 1/2 (r0 running worker-a@10.0.0.5, r1 waiting) …`). 워커가 없는 자리는 `waiting`(아직 붙은 적 없음) 또는 `disconnected`입니다.
 - `get_core_log`의 `content`는 복제마다 머리 줄(`py-echo r1 (12줄)`)과 두 칸 들여 쓴 줄들, in-proc 코어는 `sample: in-proc 코어는 프로세스 로그가 없음`입니다.
 
 ### 4.2 도구 설계 규칙
@@ -194,12 +194,14 @@
 
 ## 5. WS — `/testbed/ws`
 
-- 대시보드 전용입니다. 연결하면 `snapshot`(상태 + 최근 이벤트)을 받고, 이후 `event`, `status`, `lease` 증분을 받습니다.
+- 대시보드 전용입니다. 연결하면 `snapshot`(상태 + 최근 이벤트)을 받고, 이후 `event`, `status`, `cores`, `lease` 증분을 받습니다.
 - 조작은 WS로 보내지 않습니다. 대시보드의 조작은 REST로 합니다.
 - 메시지(`TestbedSocketMessage`, `src/shared/testbed/control.ts`)
   - `{ type: 'snapshot', status, events }` — 연결 직후 한 번. `events`는 링버퍼의 최근 200건
   - `{ type: 'event', events, omitted }` — 100ms마다 묶어 보냄
-  - `{ type: 'status', status }` — 코어 상태 변화, Run 시작·종료 때. 코어 이벤트(데이터면 트래픽)가 있으면 카운터가 바뀌므로 최대 1초에 한 번 더 보냅니다. 외부 코어의 카운터·엔드포인트는 프로세스에서 읽어 오므로, 그 코어의 이벤트가 오면 glue가 그 복제의 `status`를 곧(최대 250ms마다) 다시 읽고, 값이 바뀌었으면 같은 규칙으로 보냅니다
+  - `{ type: 'status', status }` — 코어 상태 변화, Run 시작·종료 때
+  - `{ type: 'cores', cores }` — **주기적 status 푸시**. WS 연결이 하나라도 있는 동안 1초마다 모든 코어의 `status()`를 보고, 직전에 보낸 것과 `state`·`detail`·`counters`·`summary`·복제 상태 중 하나라도 다른 코어만 보냅니다. 이벤트 없이 바뀌는 값(타이머, 다른 프로그램이 쓰는 파일)과 데이터면 트래픽의 카운터가 이것으로 갑니다. `status` 메시지도 "보낸 것"으로 셈하므로 둘이 같은 값을 두 번 보내지 않습니다. 연결이 없으면 돌지 않습니다(`status()`를 부르지 않음). 코어 `status()`가 던지면 그 코어는 건너뛰고 서버 로그에 `warn`(같은 코어는 1분에 한 번)을 남깁니다. 외부 코어의 status는 glue가 가진 마지막 응답 확인의 값이라 `pingIntervalMs`(기본 5초)마다만 바뀝니다(그 코어의 이벤트가 오면 glue가 그 복제의 `status`를 곧, 최대 250ms마다 다시 읽음). 대시보드 스토어는 받은 코어를 id로 바꿔 넣습니다
+  - MCP `testbed_info`와 REST `GET /status`는 원래부터 부를 때의 값을 줍니다
   - `{ type: 'lease', lease }` — 락 획득·해제·만료 때
   - `status`와 `lease`는 그 변화를 알린 이벤트가 나간 뒤, 같은 틱이 끝날 때 상태를 읽어 보냅니다. `testbed.run.ended`는 Run이 아직 열린 채로 발행되므로, 바로 읽으면 닫힌 Run이 열린 것으로 보이기 때문입니다. 한 틱에 둘 다 있으면 `status`(락 포함) 하나만 보냅니다.
 - 표본화: 1초 안에 200건을 넘으면 그 뒤로는 10건 중 1건만 보내고, 나머지 건수를 `omitted`에 담습니다. 링버퍼와 Run 저장소에는 모두 남습니다.
@@ -234,7 +236,8 @@
 }
 ```
 
-- 코어마다 `external`(외부 프로세스 코어인지)과 `replicas`(설정된 복제 수. in-proc 코어는 1)가 있습니다. 외부 코어의 `configSchema`·`actions`·`faults`는 프로세스의 `initialize` 응답 그대로입니다(glue 필드 §2.1은 스키마에 없지만 `GET /cores/:core/config`에는 들어 있음). `initialize`에 실패한 코어는 `state: 'error'`, 액션 없이 나옵니다.
+- 코어마다 `external`(외부 프로세스 코어인지)과 `replicas`(설정된 복제 수. in-proc 코어는 1)가 있습니다. 외부 코어에는 `transport`(`stdio` | `worker`)가 더 있습니다(`GET /status`의 코어에도 있음).
+- `GET /status`의 워커 코어 복제(`ReplicaStatus`)에는 붙은 워커 `worker: { name, host, remoteAddress, connectedAt }`가 있습니다. 워커가 없는 자리는 `worker`가 없고 `detail`(`waiting for worker` 또는 `disconnected`)과 `waitingSince`(그때부터 기다림: 부팅 또는 끊긴 시각)가 있습니다. 워커 코어는 첫 워커가 붙기 전까지 `configSchema`가 빈 객체, `actions`가 빈 목록입니다([external-core-protocol.md](external-core-protocol.md) §7.2). 외부 코어의 `configSchema`·`actions`·`faults`는 프로세스의 `initialize` 응답 그대로입니다(glue 필드 §2.1은 스키마에 없지만 `GET /cores/:core/config`에는 들어 있음). `initialize`에 실패한 코어는 `state: 'error'`, 액션 없이 나옵니다.
 - `version`은 빌드의 git SHA, `baseVersion`은 이 테스트베드가 머지한 `testbed-base`의 공통 런타임 버전(`src/server/testbed/version.ts`)입니다.
 - `publicUrl`은 `TESTBED_PUBLIC_URL`입니다. 대시보드 연결 패널의 MCP URL과 `.mcp.json` 조각은 모두 이 값으로 만듭니다.
 - 타입은 `src/shared/testbed/control.ts`의 `TestbedManifest`입니다(`TestbedStatus`, WS 메시지 `TestbedSocketMessage`도 같은 곳).
@@ -242,11 +245,12 @@
 
 ## 7. 인증
 
-| 대상                          | 로컬               | 공용 서버·클라우드                                                            |
-| ----------------------------- | ------------------ | ----------------------------------------------------------------------------- |
-| 대시보드(사람)                | 없음               | `AUTH_DRIVER=oidc`(보일러플레이트의 회원 로그인). 브라우저에 토큰을 두지 않음 |
-| 제어면 MCP/REST (에이전트·CI) | 없음               | `TESTBED_CONTROL_TOKEN` Bearer                                                |
-| 데이터면                      | 코어별 (대개 없음) | 코어별. 제품의 인증 처리를 시험하는 것이 목적이면 그 코어의 스펙에서 정함     |
+| 대상                          | 로컬                                          | 공용 서버·클라우드                                                                                             |
+| ----------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 대시보드(사람)                | 없음                                          | `AUTH_DRIVER=oidc`(보일러플레이트의 회원 로그인). 브라우저에 토큰을 두지 않음                                  |
+| 제어면 MCP/REST (에이전트·CI) | 없음                                          | `TESTBED_CONTROL_TOKEN` Bearer                                                                                 |
+| 원격 워커 `/testbed/workers`  | 루프백 주소만(프록시 거치지 않음, 아니면 403) | `TESTBED_CONTROL_TOKEN` Bearer(없거나 틀리면 401). [external-core-protocol.md](external-core-protocol.md) §7.2 |
+| 데이터면                      | 코어별 (대개 없음)                            | 코어별. 제품의 인증 처리를 시험하는 것이 목적이면 그 코어의 스펙에서 정함                                      |
 
 - actor 판별
   - 대시보드 세션에서 온 요청: `human`
@@ -258,16 +262,17 @@
 
 ## 8. 코드 위치
 
-| 무엇                               | 위치                                       |
-| ---------------------------------- | ------------------------------------------ |
-| 제어 서비스                        | `src/server/testbed/control/service.ts`    |
-| 제어 락(REST lease, MCP 세션 함수) | `src/server/testbed/control/lease.ts`      |
-| caller 판별·토큰                   | `src/server/testbed/http/auth.ts`          |
-| REST 어댑터                        | `src/server/testbed/http/rest.ts`          |
-| WS 어댑터                          | `src/server/testbed/http/ws.ts`            |
-| 강제 해제 경로·라우트 묶음         | `src/server/testbed/http/routes.ts`        |
-| 조립(부팅)                         | `src/server/testbed/runtime.ts`            |
-| `bun run testbed:release`          | `scripts/testbed-release.ts`               |
-| 오류 코드·HTTP 상태, `LeaseView`   | `src/shared/testbed/errors.ts`, `lease.ts` |
+| 무엇                                    | 위치                                       |
+| --------------------------------------- | ------------------------------------------ |
+| 제어 서비스                             | `src/server/testbed/control/service.ts`    |
+| 원격 워커 게이트웨이 `/testbed/workers` | `src/server/testbed/external/workers.ts`   |
+| 제어 락(REST lease, MCP 세션 함수)      | `src/server/testbed/control/lease.ts`      |
+| caller 판별·토큰                        | `src/server/testbed/http/auth.ts`          |
+| REST 어댑터                             | `src/server/testbed/http/rest.ts`          |
+| WS 어댑터                               | `src/server/testbed/http/ws.ts`            |
+| 강제 해제 경로·라우트 묶음              | `src/server/testbed/http/routes.ts`        |
+| 조립(부팅)                              | `src/server/testbed/runtime.ts`            |
+| `bun run testbed:release`               | `scripts/testbed-release.ts`               |
+| 오류 코드·HTTP 상태, `LeaseView`        | `src/shared/testbed/errors.ts`, `lease.ts` |
 
 - P2의 MCP 어댑터는 `LeaseManager.authorize`에 `sessionId`가 든 caller를 넘겨 첫 조작 때 자동 획득·호출마다 연장을 받고, 세션이 끝나면 `releaseSession(sessionId)`을 부릅니다.

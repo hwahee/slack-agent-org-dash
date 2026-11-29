@@ -1,7 +1,8 @@
 /**
  * The dashboard's live state, kept outside React (docs/testbed/dashboard.md §3).
  *
- * It follows `/testbed/ws`: a `snapshot` fills it, then `event`, `status` and
+ * It follows `/testbed/ws`: a `snapshot` fills it, then `event`, `status`,
+ * `cores` (the periodic push: the cores that changed, merged in by id) and
  * `lease` messages update it. Only the latest 5000 events are kept; the
  * `omitted` counts of sampled `event` batches add up. A dropped connection is
  * retried after 1 s, doubling up to 10 s; the next `snapshot` replaces
@@ -227,6 +228,18 @@ export class TestbedStore {
           leaseReceivedAt: this.clock.now(),
         });
         return;
+      case 'cores': {
+        const status = this.draft.status;
+        if (!status) return;
+        const changed = new Map(message.cores.map((core) => [core.id, core]));
+        this.update({
+          status: {
+            ...status,
+            cores: status.cores.map((core) => changed.get(core.id) ?? core),
+          },
+        });
+        return;
+      }
       case 'lease':
         this.update({
           lease: message.lease,

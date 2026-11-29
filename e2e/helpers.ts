@@ -6,9 +6,27 @@ import { connect, type Socket } from 'node:net';
 
 import type { Page, WebSocketRoute } from '@playwright/test';
 
-const BASE = process.env.TESTBED_UI_URL ?? '';
-if (BASE === '') {
+const MAIN = process.env.TESTBED_UI_URL ?? '';
+if (MAIN === '') {
   throw new Error('TESTBED_UI_URL is not set: run the UI tests with `bun run test:ui`.');
+}
+let BASE = MAIN;
+let registered: Promise<string[]> | undefined;
+
+/** The instance the helpers talk to now. */
+export function currentInstance(): string {
+  return BASE;
+}
+
+/**
+ * Points the helpers (REST, reset, the manifest) at another instance — a test
+ * file for a variant server calls it in `beforeEach`. Without it: the main one.
+ */
+export function onInstance(url: string | undefined): void {
+  const next = url ?? MAIN;
+  if (next === BASE) return;
+  BASE = next;
+  registered = undefined;
 }
 
 export async function api<T = Record<string, unknown>>(
@@ -92,18 +110,54 @@ export async function tcp(): Promise<TcpClient> {
   };
 }
 
+/** Whether the instance runs core `id` (read once from the manifest). */
+export async function hasCore(id: string): Promise<boolean> {
+  registered ??= api<{ cores: { id: string }[] }>('GET', '/manifest').then(({ body }) =>
+    body.cores.map((core) => core.id),
+  );
+  return (await registered).includes(id);
+}
+
+/** Why the sample core's tests skip on this instance (a testbed that does not register it). */
+export const NO_SAMPLE_CORE =
+  'the sample core is not registered on this instance (a testbed drops it from CORES)';
+
+interface ManifestCore {
+  id: string;
+  state: string;
+  transport?: 'stdio' | 'worker';
+  configSchema: Record<string, unknown>;
+  faults: string[];
+  actions: { name: string; mutating: boolean; surfaces: string[] }[];
+}
+
+/** The instance's manifest cores (read fresh). */
+export async function manifestCores(): Promise<ManifestCore[]> {
+  return (await api<{ cores: ManifestCore[] }>('GET', '/manifest')).body.cores;
+}
+
 /**
  * Back to a known state: no lease (forced through the local-only path), no
- * open Run, the sample core running with no fault rules, no TCP clients.
+ * open Run, every core running with no fault rules and `eventLevel: info`, the
+ * sample core (when registered) at its usual limits, no TCP clients.
  */
 export async function resetTestbed(): Promise<void> {
   for (const socket of open.splice(0)) socket.destroy();
   await fetch(`${BASE}/testbed/internal/release`, { method: 'POST' });
   await api('POST', '/runs/current/end');
+  for (const core of await manifestCores()) {
+    // A worker core before its first worker has no config to patch yet.
+    if (Object.keys(core.configSchema).length > 0) {
+      await api('PATCH', `/cores/${core.id}/config`, {
+        body: { eventLevel: 'info', ...(core.faults.length > 0 ? { faults: [] } : {}) },
+      });
+    }
+    await api('POST', `/cores/${core.id}/start`);
+  }
+  if (!(await hasCore('sample'))) return;
   await api('PATCH', '/cores/sample/config', {
-    body: { faults: [], maxConnections: 100, maxChunkBytes: 65_536, idleTimeoutMs: 0 },
+    body: { maxConnections: 100, maxChunkBytes: 65_536, idleTimeoutMs: 0 },
   });
-  await api('POST', '/cores/sample/start');
 }
 
 /**

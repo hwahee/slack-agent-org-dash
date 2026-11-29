@@ -161,6 +161,30 @@ describe('TestbedStore', () => {
     expect(store.getSnapshot().lease).toBeNull();
   });
 
+  test('a cores increment replaces those cores by id and leaves the others', () => {
+    const { clock, server, store } = setup();
+    const core = (id: string, ageSec: number) => ({
+      id,
+      kind: 'passive' as const,
+      title: id,
+      state: 'running' as const,
+      endpoints: [],
+      counters: { ageSec },
+    });
+    server.send({
+      type: 'snapshot',
+      status: { ...status('boot1'), cores: [core('a', 0), core('b', 0)] },
+      events: [],
+    });
+    clock.advance(100);
+    server.send({ type: 'cores', cores: [{ ...core('b', 3), summary: { sinceAt: null } }] });
+    clock.advance(100);
+    expect(store.getSnapshot().status?.cores).toEqual([
+      core('a', 0),
+      { ...core('b', 3), summary: { sinceAt: null } },
+    ]);
+  });
+
   test('a dropped connection retries after 1 s, doubling to 10 s; the new snapshot replaces everything', async () => {
     const { clock, server, store } = setup();
     server.send({ type: 'snapshot', status: status('boot1'), events: [event(), event()] });

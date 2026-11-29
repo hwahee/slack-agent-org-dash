@@ -101,6 +101,24 @@ export function fakeInitializeResult(
         outputSchema: { type: 'object' },
         mutating: false,
       },
+      log: {
+        title: 'Log',
+        description: 'Sends one log notification.',
+        inputSchema: {
+          type: 'object',
+          properties: { msg: { type: 'string' }, level: { type: 'string' } },
+          required: ['msg'],
+        },
+        outputSchema: { type: 'object' },
+        mutating: false,
+      },
+      drop: {
+        title: 'Drop',
+        description: 'A worker closes its own connection (never answers).',
+        inputSchema: { type: 'object', properties: {} },
+        outputSchema: { type: 'object' },
+        mutating: false,
+      },
       seen: {
         title: 'Seen',
         description: 'The seeds and Run ids it was given.',

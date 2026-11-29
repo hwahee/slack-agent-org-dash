@@ -82,8 +82,11 @@ export interface EventFilter {
   /** A Run id, or `'current'` for the open Run. */
   runId?: string;
   core?: string;
-  /** Kind prefix: `llm.completion` matches everything under it. */
-  kind?: string;
+  /**
+   * Kind prefix: `llm.completion` matches everything under it (a trailing `.`
+   * changes nothing). Several prefixes match an event under any of them.
+   */
+  kind?: string | string[];
   /** This level or above. */
   level?: EventLevel;
   actor?: Actor;
@@ -102,7 +105,12 @@ export interface EventFilter {
 export const eventFilterSchema = s.object({
   runId: s.optional(s.string().check(s.minLength(1))),
   core: s.optional(s.string().check(s.minLength(1))),
-  kind: s.optional(s.string().check(s.minLength(1))),
+  kind: s.optional(
+    s.union([
+      s.string().check(s.minLength(1)),
+      s.array(s.string().check(s.minLength(1))).check(s.minLength(1)),
+    ]),
+  ),
   level: s.optional(s.enum(EVENT_LEVELS)),
   actor: s.optional(s.enum(['product', 'human', 'agent', 'ci', 'system'])),
   correlationId: s.optional(s.string().check(s.minLength(1))),
@@ -115,19 +123,36 @@ export const eventFilterSchema = s.object({
 /** Validates a filter from a request (JSON body, or query string values coerced by the caller). */
 export const eventFilterValidator = toValidator(eventFilterSchema);
 
+const DOT = 46;
+
+/** Whether `kind` is `raw` (trailing dots ignored) or under it. Called per event: no allocation. */
+function underPrefix(kind: string, raw: string): boolean {
+  let end = raw.length;
+  while (end > 0 && raw.charCodeAt(end - 1) === DOT) end -= 1;
+  const prefix = end === raw.length ? raw : raw.slice(0, end);
+  return (
+    kind === prefix ||
+    (kind.length > end && kind.charCodeAt(end) === DOT && kind.startsWith(prefix))
+  );
+}
+
+/**
+ * Whether `kind` is under the prefix — or, for several, under any of them
+ * (equal to it, or starting with it and a `.`; a trailing `.` changes nothing).
+ */
+export function kindMatches(kind: string, prefixes: string | readonly string[]): boolean {
+  if (typeof prefixes === 'string') return underPrefix(kind, prefixes);
+  for (const prefix of prefixes) if (underPrefix(kind, prefix)) return true;
+  return false;
+}
+
 /**
  * Whether `event` passes every field of `filter` except `runId`, `after` and
  * `limit`, which choose *where* to look rather than *what* matches.
  */
 export function matchesFilter(event: TestbedEvent, filter: EventFilter): boolean {
   if (filter.core !== undefined && event.core !== filter.core) return false;
-  if (
-    filter.kind !== undefined &&
-    event.kind !== filter.kind &&
-    !event.kind.startsWith(`${filter.kind}.`)
-  ) {
-    return false;
-  }
+  if (filter.kind !== undefined && !kindMatches(event.kind, filter.kind)) return false;
   if (
     filter.level !== undefined &&
     EVENT_LEVELS.indexOf(event.level) < EVENT_LEVELS.indexOf(filter.level)

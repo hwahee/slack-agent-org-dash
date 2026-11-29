@@ -37,14 +37,15 @@ bun run dev        # http://localhost:40000
 `cp .env.example .env` 후 고칩니다. 공통 환경 변수는
 [docs/testbed/architecture.md §7](docs/testbed/architecture.md#7-공통-환경-변수)에 있습니다.
 
-| 명령                    | 설명                                                                                                                                                                                         |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bun run dev`           | 개발 모드. 서버 자동 재시작 + 클라이언트 HMR                                                                                                                                                 |
-| `bun test`              | 단위 + 통합 테스트. 외부 환경 불필요                                                                                                                                                         |
-| `bun run check`         | prettier → eslint → tsc → knip → test (CI·pre-push와 동일)                                                                                                                                   |
-| `bun run testbed:smoke` | MCP 스모크: 서버를 띄워 공통 점검·시나리오·액션 커버리지 실행(`--url <base>`로 떠 있는 인스턴스 대상). [verification.md §4](docs/testbed/verification.md#4-mcp-스모크--bun-run-testbedsmoke) |
-| `bun run build`         | 프로덕션 빌드 → `dist/` (서버가 클라이언트를 포함하는 단일 산출물)                                                                                                                           |
-| `bun run start`         | 빌드 산출물 실행                                                                                                                                                                             |
+| 명령                      | 설명                                                                                                                                                                                                              |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`             | 개발 모드. 서버 자동 재시작 + 클라이언트 HMR                                                                                                                                                                      |
+| `bun test`                | 단위 + 통합 테스트. 외부 환경 불필요                                                                                                                                                                              |
+| `bun run check`           | prettier → eslint → tsc → knip → test (CI·pre-push와 동일)                                                                                                                                                        |
+| `bun run testbed:smoke`   | MCP 스모크: 서버를 띄워 공통 점검·시나리오·액션 커버리지 실행(`--url <base>`로 떠 있는 인스턴스 대상). [verification.md §4](docs/testbed/verification.md#4-mcp-스모크--bun-run-testbedsmoke)                      |
+| `bun run testbed:capture` | 장면마다 대시보드를 1440·1024·390px, 라이트·다크로 캡처해 `captures/<장면>/`에 저장(`--lease`, `--views`, `--url`). [verification.md §6](docs/testbed/verification.md#6-화면-캡처와-검토--bun-run-testbedcapture) |
+| `bun run build`           | 프로덕션 빌드 → `dist/` (서버가 클라이언트를 포함하는 단일 산출물)                                                                                                                                                |
+| `bun run start`           | 빌드 산출물 실행                                                                                                                                                                                                  |
 
 제어면(REST, MCP `/testbed/mcp`)으로 조작하고 관찰합니다. 자세한 규약은 [docs/testbed/control-plane.md](docs/testbed/control-plane.md)에 있습니다.
 
@@ -105,10 +106,15 @@ push합니다(이력 이어받기).
    git push -u origin main
    ```
 
-3. [docs/testbed/ports.md](docs/testbed/ports.md)에 포트 블록을 등록합니다(첫 작업).
+3. [docs/testbed/ports.md](docs/testbed/ports.md)에 포트 블록을 등록합니다(첫 작업). 블록의 +0을
+   `src/server/testbed/cores/port-block.ts`의 `PORT_BLOCK`에 쓰고, `Dockerfile`·`.env.example`·CI 이미지 job의
+   포트를 같은 블록으로 맞춥니다.
 4. `docs/spec.md`를 [스펙 템플릿](docs/testbed/spec-template.md)으로 다시 쓰고, `package.json`의 `name`과
    워크플로의 `IMAGE`를 새 레포 이름으로 바꿉니다.
-5. 코어는 `src/*/testbed/cores/<코어 id>/`에 만듭니다.
+5. 코어는 `src/*/testbed/cores/<코어 id>/`에 만들고 서버 `src/server/testbed/cores/index.ts`의 `CORES`에 넣습니다.
+   샘플 코어는 그 파일의 `import { sampleCore } from '../testing/sample-core';` 한 줄과 목록의 `sampleCore`만
+   빼면 됩니다. `src/server/testbed/testing/`(샘플 코어 등 공통 시험의 재료)은 지우거나 고치지 않습니다.
+6. UI 시험 서버에 env나 사전 준비(고정 데이터 등)가 필요하면 `e2e/testbed.ts`에 적습니다.
 
 이후 이 저장소의 변경은 `upstream`에서 수동으로 머지합니다.
 

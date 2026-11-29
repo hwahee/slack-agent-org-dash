@@ -15,6 +15,7 @@ import { EventBus } from './events/bus';
 import { exampleCores } from './examples';
 import type { TestbedHttp } from './http/routes';
 import { TestbedSocketHub } from './http/ws';
+import { WorkerGateway } from './external/workers';
 import { McpEndpoint } from './mcp/endpoint';
 import { openFileRunStore } from './runs/file-store';
 import { createMemoryRunStore } from './runs/memory-store';
@@ -27,6 +28,7 @@ export interface TestbedRuntime {
   store: RunStore;
   runs: RunManager;
   host: CoreHost;
+  log: Logger;
 }
 
 export async function createTestbedRuntime(options: {
@@ -58,9 +60,10 @@ export async function createTestbedRuntime(options: {
     publicHost: new URL(config.publicUrl).hostname,
     ...(cwd === undefined ? {} : { cwd }),
     ...(externalTiming === undefined ? {} : { externalTiming }),
+    workerGraceMs: config.workerGraceSec * 1000,
   });
   for (const core of [...cores, ...exampleCores(config.exampleCores)]) host.register(core);
-  return { bus, store, runs, host };
+  return { bus, store, runs, host, log };
 }
 
 /**
@@ -82,11 +85,12 @@ export function createControlPlane(
     runStore: config.runStore,
     publicUrl: config.publicUrl,
   });
-  const hub = new TestbedSocketHub(control, rt.bus);
+  const hub = new TestbedSocketHub(control, rt.bus, rt.log);
   const auth = {
     server,
     ...(config.controlToken === undefined ? {} : { controlToken: config.controlToken }),
   };
+  const workers = new WorkerGateway(rt.host, rt.bus, rt.log, auth);
   const mcp = new McpEndpoint({
     control,
     auth,
@@ -100,7 +104,9 @@ export function createControlPlane(
     hub,
     mcp,
     auth,
+    workers,
     async dispose() {
+      workers.dispose();
       await mcp.dispose();
       hub.dispose();
       lease.dispose();

@@ -14,7 +14,9 @@ import { useI18n } from '../../i18n/locale-context';
 import { TESTID } from '../../testing/testids';
 import { Alert } from '../../ui/alert';
 import { TextArea } from '../../ui/text-area';
+import { CLIENT_CORES } from '../cores';
 import type { ClientCoreModule } from '../registry';
+import { useTestbedManifest } from '../store/hooks';
 import { errorLines, errorMessage, jsonErrorText } from './errors';
 import { LockAwareEditor } from './lock-aware-editor';
 import { OperateButton } from './operate-button';
@@ -29,7 +31,14 @@ export function configQueryKey(core: string) {
   return ['testbed', 'config', core] as const;
 }
 
-export function ConfigEditor({ core, module }: { core: string; module?: ClientCoreModule }) {
+/** @public — `module` defaults to the core's entry in `CLIENT_CORES` (its config form). */
+export function ConfigEditor({
+  core,
+  module = CLIENT_CORES.find((entry) => entry.core === core),
+}: {
+  core: string;
+  module?: ClientCoreModule | undefined;
+}) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const config = useQuery({
@@ -37,6 +46,10 @@ export function ConfigEditor({ core, module }: { core: string; module?: ClientCo
     queryFn: () => testbedApi.config(core),
   });
   const Form = module?.configForm;
+  const described = useTestbedManifest().data?.cores.find((entry) => entry.id === core);
+  // A worker core before its first worker: no schema to edit yet (protocol §7.2).
+  const waitingForWorker =
+    described?.transport === 'worker' && Object.keys(described.configSchema).length === 0;
   const [problems, setProblems] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
   const [restart, setRestart] = useState(false);
@@ -127,6 +140,14 @@ export function ConfigEditor({ core, module }: { core: string; module?: ClientCo
       )}
     </>
   );
+
+  if (waitingForWorker) {
+    return (
+      <p className="muted" data-testid={TESTID.testbed.configEditor.waitingForWorker(core)}>
+        {t('testbed.config.waitingForWorker')}
+      </p>
+    );
+  }
 
   if (Form) {
     const value = formEditor.value;

@@ -58,6 +58,7 @@ export const ko: Record<MessageKey, string> = {
   'testbed.connection.mcpJson': '.mcp.json',
   'testbed.connection.claudeMd': 'CLAUDE.md 스니펫',
   'testbed.copy.done': '복사됨',
+  'testbed.copy.failed': '복사하지 못함(클립보드 권한 없음)',
   'testbed.copy.label': '{what} 복사',
   'testbed.cores.title': '코어',
   'testbed.cores.open': '코어와 연결',

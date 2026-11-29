@@ -113,14 +113,17 @@ describe.skipIf(!ON)('a downstream testbed (temporary copy)', () => {
   }, 300_000);
 
   test.skipIf(!UI)(
-    'bun run test:ui: the sample-core tests skip with the reason, nothing fails',
+    'bun run test:ui: the contract tests pass on the observer core, the sample-core tests skip',
     async () => {
       const { code, output } = await run(['bun', 'run', 'test:ui']);
       expect(code, tail(output)).toBe(0);
-      expect(output).toContain('the sample core is not registered on this instance');
       expect(output).not.toMatch(/\d+ failed/);
-      // Until M19 every UI test assumes the sample core, so all of them skip here.
-      expect(output).toMatch(/\d+ skipped/);
+      // Every sample-core test skipped (`-`), none ran (`✓`).
+      expect(output).toMatch(/-\s+\d+ \[sample\] › e2e\/sample\//);
+      expect(output).not.toMatch(/✓\s+\d+ \[sample\]/);
+      // The testbed's own instance (`main`, the observer core here) ran the contracts.
+      expect(output).toMatch(/✓\s+\d+ \[contract\] › e2e\/contract\/lock\.e2e\.ts:\d+:\d+ › 4b\./);
+      expect(output).toMatch(/✓\s+\d+ \[contract\] › e2e\/contract\/cores\.e2e\.ts:\d+:\d+ › 6\./);
       console.log(
         `downstream test:ui: ${/\d+ (passed|skipped)[\s\S]*$/.exec(output)?.[0].replace(/\s+/g, ' ') ?? '?'}`,
       );

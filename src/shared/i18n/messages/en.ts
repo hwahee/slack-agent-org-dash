@@ -62,6 +62,7 @@ export const en = {
   'testbed.connection.mcpJson': '.mcp.json',
   'testbed.connection.claudeMd': 'CLAUDE.md snippet',
   'testbed.copy.done': 'Copied',
+  'testbed.copy.failed': 'Could not copy (clipboard not allowed)',
   'testbed.copy.label': 'Copy {what}',
   'testbed.cores.title': 'Cores',
   'testbed.cores.open': 'Cores and connection',

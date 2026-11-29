@@ -3,15 +3,11 @@
  * a layout that is nothing like the default one. On its own instance
  * (`TESTBED_UI_ALT_URL`, the `alt-layout` project).
  */
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { TESTID } from '../../../src/client/testing/testids';
-import { api, onInstance, resetTestbed, takeLease, tcp } from '../../helpers';
-
-test.beforeEach(async () => {
-  onInstance(process.env.TESTBED_UI_ALT_URL);
-  await resetTestbed();
-});
+import { api, takeLease, tcp } from '../../helpers';
+import { expect, test } from '../../support/fixtures';
 
 async function open(page: Page, path = '/'): Promise<void> {
   await page.goto(path);

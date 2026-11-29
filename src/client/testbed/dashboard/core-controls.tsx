@@ -91,7 +91,11 @@ export function CoreOpsBody({
       )}
 
       {core.external && status?.replicas && (
-        <ReplicaTable core={core.id} replicas={status.replicas} />
+        <ReplicaTable
+          core={core.id}
+          replicas={status.replicas}
+          transport={status.transport ?? 'stdio'}
+        />
       )}
 
       <div className="tb-core-card__ops">

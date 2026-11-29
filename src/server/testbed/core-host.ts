@@ -373,6 +373,7 @@ export class CoreHost {
         ...external.state(),
         ...external.status(),
         external: true,
+        transport: external.transport,
       };
     }
     const core = this.get(id);

@@ -21,6 +21,35 @@ export function mcpUrl(manifest: Pick<TestbedManifest, 'publicUrl' | 'control'>)
   return new URL(manifest.control.mcp, manifest.publicUrl).href;
 }
 
+/** Where remote workers connect (docs/testbed/external-core-protocol.md §7.2). */
+const WORKERS_PATH = '/testbed/workers';
+
+/** `publicUrl` as `ws(s)://…/testbed/workers`. */
+export function workerUrl(manifest: Pick<TestbedManifest, 'publicUrl'>): string {
+  const url = new URL(WORKERS_PATH, manifest.publicUrl);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.href;
+}
+
+/**
+ * The Python worker runner's command for each worker core. The token only as
+ * `${TESTBED_CONTROL_TOKEN}` (never its value); the core file is the
+ * testbed's, so it is a placeholder.
+ */
+export function workerCommand(
+  manifest: Pick<TestbedManifest, 'publicUrl' | 'auth'>,
+  cores: readonly string[],
+): string {
+  const token =
+    manifest.auth.control === 'bearer' ? 'TESTBED_CONTROL_TOKEN="${TESTBED_CONTROL_TOKEN}" ' : '';
+  return cores
+    .map(
+      (core) =>
+        `${token}python3 -m testbed_core.worker <core-file.py> --url ${workerUrl(manifest)} --core ${core}`,
+    )
+    .join('\n');
+}
+
 /** The `.mcp.json` snippet; with a control token, the Bearer header from the env. */
 export function mcpJsonSnippet(manifest: ManifestParts): string {
   const server = {

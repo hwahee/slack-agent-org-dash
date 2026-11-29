@@ -65,6 +65,38 @@ export function computeStats(events: readonly TestbedEvent[]): EventStats {
   };
 }
 
+/** The core an event is about: its own, or for `testbed.*` the `core` in its payload. */
+function ownerOf(event: TestbedEvent): string {
+  if (event.core !== 'testbed') return event.core;
+  const payload = event.payload as { core?: unknown } | null;
+  return typeof payload?.core === 'string' ? payload.core : 'testbed';
+}
+
+/**
+ * The same numbers per replica (docs/testbed/dashboard.md §1): only events
+ * that carry `replica`, grouped by core and replica (`py-echo r0`), in order.
+ */
+export function statsByReplica(
+  events: readonly TestbedEvent[],
+): { core: string; replica: string; stats: EventStats }[] {
+  const groups = new Map<string, { core: string; replica: string; events: TestbedEvent[] }>();
+  for (const event of events) {
+    if (event.replica === undefined) continue;
+    const core = ownerOf(event);
+    const key = `${core} ${event.replica}`;
+    const group = groups.get(key) ?? { core, replica: event.replica, events: [] };
+    group.events.push(event);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .sort(
+      (a, b) =>
+        a.core.localeCompare(b.core) ||
+        a.replica.localeCompare(b.replica, undefined, { numeric: true }),
+    )
+    .map(({ core, replica, events: list }) => ({ core, replica, stats: computeStats(list) }));
+}
+
 /** Events per second for the `seconds` seconds up to `now` (oldest first). */
 export function eventsPerSecond(
   events: readonly TestbedEvent[],

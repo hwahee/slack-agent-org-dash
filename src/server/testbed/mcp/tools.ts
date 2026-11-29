@@ -137,12 +137,18 @@ function commonTools(control: ControlService): McpTool[] {
             ...(core.external
               ? {
                   external: true,
-                  replicas: (replicas ?? []).map(({ id, state, pid, restarts }) => ({
-                    id,
-                    state,
-                    ...(pid === undefined ? {} : { pid }),
-                    restarts,
-                  })),
+                  ...(core.transport === undefined ? {} : { transport: core.transport }),
+                  replicas: (replicas ?? []).map(
+                    ({ id, state, detail, pid, restarts, worker, waitingSince }) => ({
+                      id,
+                      state,
+                      ...(detail === undefined ? {} : { detail }),
+                      ...(pid === undefined ? {} : { pid }),
+                      restarts,
+                      ...(worker === undefined ? {} : { worker }),
+                      ...(waitingSince === undefined ? {} : { waitingSince }),
+                    }),
+                  ),
                 }
               : {}),
           };

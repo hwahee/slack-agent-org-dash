@@ -3,18 +3,30 @@
  * server start as `src/server/index.ts` with another client entry or core
  * list. Not part of `dist/`.
  *
- *   bun e2e/fixtures/server.ts            # FIXTURE_LAYOUT=alt|default, FIXTURE_CORES=sample|observer
+ *   bun e2e/fixtures/server.ts            # FIXTURE_LAYOUT=alt|default, FIXTURE_CORES=sample|observer|worker
+ *
+ * `worker`: the sample core and `fake-remote`, a worker core (its workers are
+ * the fake core run with `--worker`, src/server/testbed/external/fake-core.ts).
  */
 import altHomepage from './alt-layout/index.html';
 import defaultHomepage from '../../src/client/index.html';
 import { startServer } from '../../src/server/start';
 import type { AnyCoreDefinition } from '../../src/server/testbed/core-host';
+import { defineExternalCore } from '../../src/server/testbed/external/define';
 import { observerCore } from '../../src/server/testbed/testing/observer-core';
 import { sampleCore } from '../../src/server/testbed/testing/sample-core';
+
+const fakeRemote = defineExternalCore({
+  id: 'fake-remote',
+  kind: 'passive',
+  title: 'Fake (remote workers)',
+  transport: 'worker',
+});
 
 const CORE_SETS: Record<string, readonly AnyCoreDefinition[]> = {
   sample: [sampleCore],
   observer: [observerCore],
+  worker: [sampleCore, fakeRemote],
 };
 
 const layout = process.env.FIXTURE_LAYOUT ?? 'alt';

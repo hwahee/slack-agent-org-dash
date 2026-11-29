@@ -76,7 +76,10 @@ test('9a. start and stop are enabled only when they would do something', async (
   adapter,
 }) => {
   await adapter.open(page);
-  for (const core of await manifestCores()) {
+  // A worker core whose slots wait for workers cannot run from here.
+  const cores = (await manifestCores()).filter((core) => core.state === 'running');
+  test.skip(cores.length === 0, '(skipped: no running core)');
+  for (const core of cores) {
     const area = await adapter.reveal(page, { area: 'core', core: core.id });
     const start = area.getByTestId(TESTID.testbed.coreOp.start(core.id));
     const stop = area.getByTestId(TESTID.testbed.coreOp.stop(core.id));
@@ -131,6 +134,24 @@ test('9b. a config the server refuses, or that is not JSON, reads as a sentence 
     await expect(errors).toHaveText('Not valid JSON near line 2, column 3.');
   }
   test.skip(tried === 0, '(skipped: no core with the JSON config editor)');
+});
+
+test('9d. a worker core with no worker yet: its config area says so instead of an editor', async ({
+  page,
+  adapter,
+}) => {
+  await adapter.open(page);
+  const waiting = (await manifestCores()).filter(
+    (core) => core.transport === 'worker' && Object.keys(core.configSchema).length === 0,
+  );
+  test.skip(waiting.length === 0, '(skipped: no worker core waiting for its first worker)');
+  for (const core of waiting) {
+    const area = await adapter.reveal(page, { area: 'config', core: core.id });
+    await expect(
+      area.getByTestId(TESTID.testbed.configEditor.waitingForWorker(core.id)),
+    ).toHaveText(/No worker has connected yet/);
+    await expect(area.getByTestId(TESTID.testbed.configEditor.root(core.id))).toHaveCount(0);
+  }
 });
 
 test.describe('away from UTC', () => {

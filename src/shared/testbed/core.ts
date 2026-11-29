@@ -2,6 +2,8 @@
  * What a core reports about itself (docs/testbed/core-contract.md §3) —
  * shared because the manifest and the dashboard show it.
  */
+import type { UtcIsoString } from '@shared/time';
+
 export type CoreKind = 'passive' | 'active' | 'scenario';
 
 export type CoreState = 'idle' | 'starting' | 'running' | 'stopping' | 'stopped' | 'error';
@@ -35,6 +37,15 @@ export interface ReplicaStatus {
   counters: Record<string, number>;
   summary?: CoreSummary;
   endpoints: CoreEndpoint[];
+  /** A worker core's slot: the worker on it (docs/testbed/external-core-protocol.md §7.2). */
+  worker?: {
+    name: string;
+    host: string;
+    remoteAddress: string;
+    connectedAt: UtcIsoString;
+  };
+  /** A worker core's slot with no worker: since when it has waited (boot or the disconnect). */
+  waitingSince?: UtcIsoString;
 }
 
 /** The fault kinds a core can apply (docs/testbed/faults-and-seed.md §1). */
@@ -53,6 +64,8 @@ export interface CoreStatus {
   summary?: CoreSummary;
   /** An external core (a process of its own). */
   external?: true;
+  /** An external core's transport: processes the glue spawns, or remote workers. */
+  transport?: 'stdio' | 'worker';
   /** An external core's replicas; `state`, `counters` and `endpoints` above sum them up. */
   replicas?: ReplicaStatus[];
 }

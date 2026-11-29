@@ -54,6 +54,8 @@ export default defineConfig<UiOptions>({
     project('contract-observer', CONTRACT, env.TESTBED_UI_OBSERVER_URL, 'default'),
     project('contract-observer-alt', CONTRACT, env.TESTBED_UI_OBSERVER_ALT_URL, 'alt'),
     project('contract-alt', CONTRACT_OR_DEFAULT_LAYOUT, env.TESTBED_UI_ALT_URL, 'alt'),
+    // A worker core whose slots wait (no worker connects to this instance).
+    project('contract-worker', CONTRACT, env.TESTBED_UI_WORKER_IDLE_URL, 'default'),
     project('alt-layout', /e2e\/fixtures\/alt-layout\/.+\.e2e\.ts$/, env.TESTBED_UI_ALT_URL, 'alt'),
     // The Python example core (two replicas): skipped without python3.
     project('external', /e2e\/external\/.+\.e2e\.ts$/, env.TESTBED_UI_PY_URL, 'default'),

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { TestbedEvent } from '@shared/testbed/events';
 
 import { TestbedError } from '../errors';
+import { createTools } from '../mcp/tools';
 import { REPO_ROOT } from '../smoke/load';
 import { startTestServer } from '../testing';
 import { defineExternalCore } from './define';
@@ -334,6 +335,34 @@ describe('replicas, logs, shutdown', () => {
       expect(await one.line('SHUTDOWN')).toBe('SHUTDOWN');
       expect(await one.line('CLOSED')).toStartWith('CLOSED 4410');
     }
+  });
+});
+
+describe('surfaces (M23)', () => {
+  test("manifest and status: transport, the worker on a slot, an empty slot's detail and wait; the testbed_info line", async () => {
+    const { host, control, worker } = await boot();
+    const manifest = control.getManifest(human).cores;
+    expect(manifest.find((core) => core.id === 'fake')?.transport).toBe('worker');
+    expect(manifest.find((core) => core.id === 'fake-stdio')?.transport).toBe('stdio');
+    expect(host.status('fake').transport).toBe('worker');
+
+    worker({ FAKE_WORKER_REPLICA: 'r0', FAKE_WORKER_NAME: 'worker-a' });
+    await until(() => host.status('fake').replicas?.[0]?.state === 'running');
+    const [r0, r1] = host.status('fake').replicas ?? [];
+    expect(r0?.worker).toMatchObject({ name: 'worker-a', host: 'fake-host' });
+    expect(r0?.worker?.remoteAddress).toContain('127.0.0.1');
+    expect(Date.now() - Date.parse(r0?.worker?.connectedAt ?? '')).toBeLessThan(10_000);
+    expect(r0?.waitingSince).toBeUndefined();
+    expect(r1).toMatchObject({ state: 'idle', detail: 'waiting for worker' });
+    expect(r1?.worker).toBeUndefined();
+    expect(Date.parse(r1?.waitingSince ?? '')).toBeLessThanOrEqual(Date.now());
+
+    const info = createTools(control)().get('testbed_info');
+    const output = await info?.call({}, human);
+    expect(output?.text).toMatch(
+      /^fake idle worker 1\/2 \(r0 running worker-a@\S*127\.0\.0\.1, r1 waiting\) tcp:\/\/127\.0\.0\.1:9000 actions: /m,
+    );
+    expect(JSON.stringify(output?.structured)).toContain('"transport":"worker"');
   });
 });
 

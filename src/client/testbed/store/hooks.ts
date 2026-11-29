@@ -61,10 +61,20 @@ export function useTestbed(): TestbedSnapshot {
  * @public (docs/testbed/dashboard.md §0)
  */
 export function useTestbedManifest(): UseQueryResult<TestbedManifest> {
-  const instanceId = useTestbed().status?.instanceId;
+  const status = useTestbed().status;
+  const instanceId = status?.instanceId;
+  // A worker core's schema and actions arrive with its first worker: read again then.
+  const workers = (status?.cores ?? [])
+    .filter((core) => core.transport === 'worker')
+    .map((core) => `${core.id}:${(core.replicas ?? []).some((slot) => slot.worker) ? 1 : 0}`)
+    .join(',');
   return useQuery({
-    queryKey: ['testbed', 'manifest', instanceId] as const,
+    queryKey: ['testbed', 'manifest', instanceId, workers] as const,
     queryFn: () => testbedApi.manifest(),
+    // A worker joining should not blank the page while the manifest is read
+    // again; another instance (a restart) starts from nothing.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === instanceId ? previous : undefined,
     enabled: instanceId !== undefined,
   });
 }

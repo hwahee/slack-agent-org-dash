@@ -32,16 +32,16 @@ interface DashboardLayout {
 
 ## 1. 공통 컴포넌트
 
-| 컴포넌트          | 내용                                                                                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 상태 바           | 이름, 버전, 인스턴스, 코어별 상태 점, 열린 Run, 락 배너                                                                                                 |
-| 연결 패널         | 데이터면 주소(복사 버튼), 제어면 MCP URL, `.mcp.json` 조각, CLAUDE.md 스니펫 복사. 복사 버튼은 아이콘만(이름·툴팁 "… 복사", 누르면 체크 표시)           |
-| 코어 카드         | 상태, start/stop/reset, 설정 편집(JSON 편집기가 기본, 코어가 전용 폼으로 대체 가능), 액션 버튼, 결함 규칙 편집(§1.3). 외부 코어는 복제 표와 복제별 로그 |
-| 이벤트 로그       | 가상 스크롤(행 높이 고정, 보이는 행 + 위아래 20행). 필터·따라가기·생략 건수, 지난 Run은 REST(§1.5)                                                      |
-| 상세 패널         | 고른 이벤트의 봉투 + payload 트리(접기·펴기), 이벤트 JSON 복사, 가린 값 표시, 같은 correlationId 묶음(§1.5)                                             |
-| 통계 패널         | 현재 Run(없으면 스토어 전체)의 kind·level별 건수, 오류율, `latencyMs`의 평균·p95·최대, 초당 이벤트 수 스파크라인(§1.5)                                  |
-| Run 패널          | 열린 Run과 시작·종료, 지난 Run 목록, 요약, check 결과, 내보내기, 다른 주체가 닫은 Run·교체·재시작 표시(§1.5)                                            |
-| 에이전트 타임라인 | actor=`agent`인 이벤트와 사람이 아닌 주체의 `testbed.control.*`, `testbed.lease.*`만 시간순으로. 항목마다 caller 이름과 세션 앞 4자(§1.5)               |
+| 컴포넌트          | 내용                                                                                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 상태 바           | 이름, 버전, 인스턴스, 코어별 상태 점, 열린 Run, 락 배너                                                                                                                                                                      |
+| 연결 패널         | 데이터면 주소(복사 버튼), 제어면 MCP URL, `.mcp.json` 조각, CLAUDE.md 스니펫 복사, 워커 코어가 있으면 워커 주소와 실행 명령. 복사 버튼은 아이콘만(이름·툴팁 "… 복사", 누르면 체크 표시, 클립보드가 거부되면 "복사하지 못함") |
+| 코어 카드         | 상태, start/stop/reset, 설정 편집(JSON 편집기가 기본, 코어가 전용 폼으로 대체 가능), 액션 버튼, 결함 규칙 편집(§1.3). 외부 코어는 복제 표와 복제별 로그                                                                      |
+| 이벤트 로그       | 가상 스크롤(행 높이 고정, 보이는 행 + 위아래 20행). 필터·따라가기·생략 건수, 지난 Run은 REST(§1.5)                                                                                                                           |
+| 상세 패널         | 고른 이벤트의 봉투 + payload 트리(접기·펴기), 이벤트 JSON 복사, 가린 값 표시, 같은 correlationId 묶음(§1.5)                                                                                                                  |
+| 통계 패널         | 현재 Run(없으면 스토어 전체)의 kind·level별 건수, 오류율, `latencyMs`의 평균·p95·최대, 초당 이벤트 수 스파크라인, 복제별로 나눠 보기(§1.5)                                                                                   |
+| Run 패널          | 열린 Run과 시작·종료, 지난 Run 목록, 요약, check 결과, 내보내기, 다른 주체가 닫은 Run·교체·재시작 표시(§1.5)                                                                                                                 |
+| 에이전트 타임라인 | actor=`agent`인 이벤트와 사람이 아닌 주체의 `testbed.control.*`, `testbed.lease.*`만 시간순으로. 항목마다 caller 이름과 세션 앞 4자(§1.5)                                                                                    |
 
 ### 1.1 기본 배치
 
@@ -66,6 +66,8 @@ interface DashboardLayout {
 - **머리글**: 제목, 상태 배지, id·유형(외부 코어면 "외부 프로세스", `error`면 `detail`).
 - **카운터**: `status().counters` 그대로(외부 코어는 복제 합).
 - **복제 표**(외부 코어, `dashboard/replica-table.tsx`): 복제마다 한 행(id, 상태, pid, 재시작 횟수, 마지막 응답 ms, 엔드포인트). 행의 id 버튼을 누르면 그 아래에 stderr 최근 50줄(`GET /cores/:core/log?replica=`, 가림 적용)이 열리고, 열려 있는 동안 2초마다 다시 읽습니다.
+  - **워커 코어**(`transport: 'worker'`): 표 제목에 "원격 워커"를 붙이고, pid·재시작 대신 워커 열(이름, `@호스트`, 원격 주소, 붙은 로컬 시각)을 둡니다. 워커가 없는 자리는 "워커를 기다리는 중 · mm:ss"(기다린 시간, 1초마다 갱신)입니다. 로그는 워커의 `log` 알림입니다.
+  - 워커 코어에 아직 워커가 붙은 적이 없으면(스키마를 모름) 설정 영역은 편집기 대신 "워커가 아직 붙지 않음…" 문장을 보입니다. 워커가 붙으면 매니페스트를 다시 읽어(쿼리 키에 워커 코어마다 워커가 있는지가 들어 있음) 편집기와 액션이 나타납니다.
 - **조작**: start / stop / reset(`POST /cores/:core/{op}`). 실패하면 오류 문장을 버튼 아래에 보여 줍니다.
   - 지금 상태에서 아무 일도 하지 않을 조작은 `disabled`입니다(`dashboard/core-ops.ts`): start는 `idle`·`stopped`·`error`일 때만, stop은 `running`일 때만 켜집니다(`starting`·`stopping` 동안은 둘 다 꺼짐). 외부 코어는 복제 상태로 판단해, 내려간 복제가 하나라도 있으면 start, 도는 복제가 하나라도 있으면 stop이 켜집니다. reset은 언제나 켜져 있습니다. stop의 강조색(`danger`)은 켜져 있을 때만 씁니다.
 - **설정**: 코어가 `configForm`을 등록했으면 그 폼, 아니면 JSON 편집기(TextArea, 들여쓰기 2칸). 저장은 `PATCH /cores/:core/config`이고, `VALIDATION_ERROR`의 `details`를 `경로: 문장` 줄로 편집기 아래에 보여 줍니다(문장은 §1.7). JSON이 아니면 보내지 않고 그 자리에서 알립니다(브라우저가 알려 주면 몇째 줄 몇째 칸인지, 아니면 따옴표·쉼표·괄호를 확인하라는 안내. 엔진의 영어 문장은 보이지 않음). 결과가 `applied`면 저장 버튼 옆에 "저장됨"(`role="status"`)을 보여 주고, 다시 편집하면 지웁니다(결함 규칙 편집기와 같음). 결과가 `restart-required`면 "재시작해야 적용됨 · 지금 재시작" 안내와 버튼(stop → start)을 띄웁니다.
@@ -112,7 +114,7 @@ interface DashboardLayout {
   - 스토어의 `omitted` 누적(서버 표본화로 빠진 건수)을 로그 위에 표시합니다.
   - 열린 Run이 아닌 Run을 고르면 스토어 대신 `GET /events?runId=…`를 커서로 이어 받습니다(500건씩, 최대 20,000건).
 - **상세 패널**(`detail-panel.tsx`): 고른 이벤트를 `GET /events/:id`로 다시 읽습니다(링버퍼에서 밀려나 404면 목록의 이벤트를 그대로 씀). 봉투 필드(시각은 로컬과 UTC)와 payload 트리. 트리는 두 단계까지 펼쳐 두고, 줄마다 경로(`data-path="payload.lease.holder"`, `payload.items[0]`)를 붙입니다. 제목 옆 버튼은 이벤트 전체를 JSON(들여쓰기 2칸)으로 복사합니다. 공통 가림 형식(`앞4자…(len n, sha256:12자)`)의 값은 점선으로 강조하고 "가린 값" 배지를 붙입니다. `correlationId`가 있으면 같은 묶음의 이벤트를 REST(`GET /events?correlationId=…`, 같은 Run)로 가져와 보여 주고, 누르면 그 이벤트로 바뀝니다.
-- **통계**(`stats-panel.tsx`): 대상은 열린 Run의 이벤트(없으면 스토어 전체). kind별·level별 건수, 오류율(`error` / 전체), `latencyMs`가 있는 kind의 건수·평균·p95(nearest-rank)·최대. 초당 이벤트 수(최근 60초) 스파크라인은 `<canvas>`에 `requestAnimationFrame`으로 직접 그리고, 초나 데이터가 바뀔 때만 다시 그립니다.
+- **통계**(`stats-panel.tsx`): 대상은 열린 Run의 이벤트(없으면 스토어 전체). kind별·level별 건수, 오류율(`error` / 전체), `latencyMs`가 있는 kind의 건수·평균·p95(nearest-rank)·최대. `replica`가 있는 이벤트가 있으면 "복제별로 보기" 토글(`aria-pressed`)이 나오고, 켜면 코어·복제(`py-echo r0`)마다 건수·오류율과 kind별 건수·지연을 따로 보입니다(`statsByReplica`, `testbed.*` 이벤트는 payload의 `core`로 셈). 초당 이벤트 수(최근 60초) 스파크라인은 `<canvas>`에 `requestAnimationFrame`으로 직접 그리고, 초나 데이터가 바뀔 때만 다시 그립니다.
 - **Run**(`runs-panel.tsx`): 열린 Run(label, runId, 시작 시각, 연 주체, 경과 시간, seed)과 종료 버튼, 시작 폼(label, seed, "열린 Run을 닫고 시작"; 폼 폭은 24rem까지), 지난 Run 목록(`GET /runs`). "열린 Run을 닫고 시작"은 열린 Run이 있을 때만 보이고, 체크는 체크할 때 열려 있던 그 Run에만 걸립니다(다른 Run으로 바뀌면 풀림). 시작에 성공하면 label·seed·체크를 비웁니다. 고르면 요약(기간, kind·level별 건수, 오류 상위, check 결과)과 내보내기 링크. `openedBy`와 `endedBy`가 다르면 "다른 주체가 닫음", `endReason`이 `replaced`·`restart`면 그 사유를 배지로 보여 줍니다.
 - **에이전트 타임라인**(`agent-timeline.tsx`): actor가 `agent`인 이벤트와 `testbed.control.*`, `testbed.lease.*`만 시간순(최근 500건). 대시보드에서 사람이 한 조작(actor `human`)은 넣지 않습니다(이벤트 로그에 있음). 사람의 클릭이 쌓여 에이전트 항목이 묻히지 않게 하기 위해서입니다. 항목마다 caller 이름과 세션(또는 lease id) 앞 4자를 붙입니다. caller는 봉투의 `caller`([events.md](events.md) §2, 조작·check·Run·액션 이벤트), 없으면 `payload.caller`(거절된 조작), 그것도 없으면 `payload.lease`(보유자)에서 읽습니다. 이벤트 로그처럼 맨 아래에 있으면 새 항목을 따라가고, 위로 스크롤하면 멈추고 "새 이벤트 n건 · 맨 아래로" 버튼을 띄웁니다. 누르면 상세 패널에 보이고, 상세 패널의 봉투에도 `caller`가 나옵니다.
 
@@ -121,6 +123,7 @@ interface DashboardLayout {
 모든 주소는 매니페스트의 `publicUrl`(`TESTBED_PUBLIC_URL`)로 만듭니다. 데이터면 주소는 실시간 상태의 것을 씁니다(포트 `0`으로 다시 연 코어는 주소가 바뀜).
 
 - 제어면 MCP URL: `<publicUrl>/testbed/mcp`
+- 워커 주소(워커 코어가 있을 때): `<publicUrl>`을 `ws://`(https면 `wss://`)로 바꾼 `/testbed/workers`. 실행 명령 예시는 워커 코어마다 `python3 -m testbed_core.worker <core-file.py> --url <워커 주소> --core <id>`이고, `auth.control`이 `bearer`면 앞에 `TESTBED_CONTROL_TOKEN="${TESTBED_CONTROL_TOKEN}"`(참조만, 값은 넣지 않음)를 붙입니다.
 - `.mcp.json` 조각. 서버 이름은 `tb-<name에서 앞의 'testbed-'를 뺀 것>`입니다. 매니페스트 `auth.control`이 `bearer`면 `headers`를 넣습니다.
 
   ```json

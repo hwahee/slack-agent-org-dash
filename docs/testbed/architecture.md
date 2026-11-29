@@ -139,4 +139,4 @@ env는 **부팅 기본값**만 정합니다. 실행 중 변경은 제어 API로 
 
 - 테스트베드마다 Docker 이미지를 만듭니다. GitHub Actions는 `check` → `build` → GHCR push 순서이고, push는 `main`에서만 합니다. `testbed-base`가 워크플로 틀을 주고, 각 테스트베드는 이미지 이름만 바꿉니다.
 - **독립 인스턴스**: 같은 이미지를 여러 개 띄우고, 각각 자기 대시보드와 Run을 가집니다. 공통 런타임만으로 됩니다.
-- **주-워커**: 주 테스트베드 하나에 원격 워커(외부 코어 프로토콜의 WS 전송, [external-core-protocol.md](external-core-protocol.md) §7.2)가 붙습니다. `transport: 'worker'` 코어의 자리마다 워커 하나이고, 대시보드 하나에서 복제로 봅니다.
+- **주-워커**: 주 테스트베드 하나에 원격 워커(외부 코어 프로토콜의 WS 전송, [external-core-protocol.md](external-core-protocol.md) §7.2)가 붙습니다. `transport: 'worker'` 코어의 자리마다 워커 하나이고, 대시보드 하나에서 복제로 봅니다. 다른 머신·컨테이너의 워커는 `TESTBED_CONTROL_TOKEN`이 있어야 붙습니다. docker compose 예제는 [examples/python-core/compose.yaml](../../examples/python-core/compose.yaml)(사용법은 그 폴더의 README)이고 CI의 `compose` job이 돌립니다.

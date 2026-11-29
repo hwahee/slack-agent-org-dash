@@ -94,6 +94,40 @@ jobs:
       - name: Production build
         run: bun run build
 
+  # The testbed with remote Python workers in docker compose (docs/spec.md §11
+  # M22): build both images, start them, run the MCP smoke from outside. The
+  # workers' data plane stays in the compose network (that scenario says so).
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Start the testbed and two workers
+        run: |
+          echo "TESTBED_CONTROL_TOKEN=ci-$(openssl rand -hex 16)" > examples/python-core/.env
+          docker compose -f examples/python-core/compose.yaml up -d --build
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:40000/api/health/ready >/dev/null && break
+            sleep 1
+          done
+
+      - name: MCP smoke against compose
+        run: |
+          set -a; . examples/python-core/.env; set +a
+          bun run testbed:smoke --url http://localhost:40000 \
+            || { docker compose -f examples/python-core/compose.yaml logs; exit 1; }
+
+      - name: Stop
+        if: always()
+        run: docker compose -f examples/python-core/compose.yaml down
+
   # Builds the Docker image, runs the MCP smoke against a container of it and
   # pushes it to GHCR — only for pushes to main, and only after the `ci` job
   # above passed (docs/testbed/architecture.md §8).

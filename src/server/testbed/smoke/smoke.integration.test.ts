@@ -56,7 +56,7 @@ const brokenEcho = defineSmoke({
 });
 
 describe('runSmoke', () => {
-  test('the shipped scenarios: common check and 4 scenarios PASS, py-echo SKIP (not turned on), coverage PASS', async () => {
+  test('the shipped scenarios: common check and 4 scenarios PASS, py-echo and py-echo-remote SKIP (not turned on), coverage PASS', async () => {
     const { base } = await startTestbed();
     // The common runtime's own scenarios; a testbed's (cores/<id>/smoke) come on top.
     const scenarios = (await loadScenarios()).filter(
@@ -69,12 +69,14 @@ describe('runSmoke', () => {
       'src/server/testbed/testing/sample-core/smoke/sample-echo.smoke.ts',
       'src/server/testbed/testing/sample-core/smoke/sample-faults.smoke.ts',
       'src/server/testbed/testing/sample-core/smoke/sample-run-replace.smoke.ts',
+      'examples/python-core/smoke/py-echo-remote.smoke.ts',
       'examples/python-core/smoke/py-echo.smoke.ts',
     ]);
     const { report, lines } = await smoke(base, scenarios);
     expect(report.common.status).toBe('PASS');
     expect(status(report)).toEqual({
       'py-echo': 'SKIP',
+      'py-echo-remote': 'SKIP',
       'sample-broadcast': 'PASS',
       'sample-echo': 'PASS',
       'sample-faults': 'PASS',
@@ -87,7 +89,28 @@ describe('runSmoke', () => {
     });
     expect(report.ok).toBe(true);
     expect(lines).toContain('SKIP py-echo (0ms) — requires core py-echo');
-    expect(lines.at(-1)).toBe('total: 5 pass, 0 fail, 1 skip; coverage PASS');
+    expect(lines.at(-1)).toBe('total: 5 pass, 0 fail, 2 skip; coverage PASS');
+  }, 30_000);
+
+  test('t.note: a PASS line carries what the scenario said about itself', async () => {
+    const { base } = await startTestbed();
+    const noting = defineSmoke({
+      name: 'noting',
+      title: 'notes a skipped step',
+      spec: 'docs/testbed/verification.md §4.3',
+      run(t) {
+        t.note('data-plane steps skipped: not reachable from here');
+        return Promise.resolve();
+      },
+    });
+    const { report, lines } = await smoke(base, [{ definition: noting }]);
+    expect(report.scenarios[0]).toMatchObject({
+      status: 'PASS',
+      notes: ['data-plane steps skipped: not reachable from here'],
+    });
+    expect(
+      lines.some((line) => /^PASS noting \(\d+ms\) — data-plane steps skipped/.test(line)),
+    ).toBe(true);
   }, 30_000);
 
   test('a failing scenario: FAIL with step and message, the rest still run, its Run and lease cleaned up', async () => {

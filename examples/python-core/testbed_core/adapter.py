@@ -2,7 +2,9 @@
 (docs/testbed/external-core-protocol.md).
 
 A core subclasses `Core` and calls `run(MyCore())`; the adapter speaks the
-protocol: NDJSON JSON-RPC 2.0 over stdin/stdout, every request method, the
+protocol: JSON-RPC 2.0 — NDJSON over stdin/stdout, or WebSocket frames when
+the same file runs under the worker runner (`python3 -m testbed_core.worker`,
+./worker.py) — every request method, the
 notifications (`event`, `fault`, `state`, `log`), the common config fields
 (`autoStart`, `eventLevel`, `faults`), the seeded randomness and the fault
 decisions. stdout is the protocol's alone — write logs with `ctx.log` (or to
@@ -148,9 +150,16 @@ class Context:
     env: dict[str, str] = field(default_factory=dict)
     config: JsonObject = field(default_factory=dict)
     running: bool = False
+    #: `stdio` (the glue spawned this process) or `worker` (it connected on its own).
+    transport: str = "stdio"
     rng: SeededRng = field(default_factory=lambda: SeededRng(""))
     faults: FaultDecider = field(default_factory=lambda: FaultDecider(lambda: SeededRng("")))
     _send: Callable[[JsonObject], None] = lambda message: None
+
+    @property
+    def env_prefix(self) -> str:
+        """`py-echo-remote` → `PY_ECHO_REMOTE` (the core's environment variables are `<prefix>_*`)."""
+        return self.core_id.upper().replace("-", "_")
 
     def emit(
         self,
@@ -214,6 +223,7 @@ class Adapter:
         self.ctx.faults = FaultDecider(lambda: self.ctx.rng, self._on_fault)
         core.ctx = self.ctx
         self.closing = False
+        self._tasks: set[asyncio.Task[None]] = set()
 
     # ── Output ──────────────────────────────────────────────────────────────
 
@@ -296,8 +306,9 @@ class Adapter:
                 return {"result": "applied"}
             return {"result": await core.apply_config(config)}
         if method == "start":
-            await core.start()
-            ctx.running = True
+            if not ctx.running:
+                await core.start()
+                ctx.running = True
             return {}
         if method == "stop":
             ctx.running = False
@@ -349,9 +360,35 @@ class Adapter:
                 }
             )
 
+    def dispatch(self, text: str) -> Optional["asyncio.Task[None]"]:
+        """One incoming message: a task answering it (one per request, so a slow action never blocks a ping)."""
+        text = text.strip()
+        if not text:
+            return None
+        try:
+            message = json.loads(text)
+        except json.JSONDecodeError:
+            print(f"testbed_core: not JSON: {text[:80]}", file=sys.stderr)
+            return None
+        if not isinstance(message, dict) or "method" not in message:
+            return None
+        task = asyncio.create_task(self.respond(message))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def disconnected(self) -> None:
+        """The worker lost its connection: stop serving until the glue says `start` again."""
+        if self.ctx.running:
+            self.ctx.running = False
+            await self.core.stop()
+
+    def cancel_pending(self) -> None:
+        for task in list(self._tasks):
+            task.cancel()
+
     async def serve(self, reader: asyncio.StreamReader) -> None:
-        """Until stdin closes or `shutdown`: one task per request, so a slow action never blocks a ping."""
-        tasks: set[asyncio.Task[None]] = set()
+        """Until stdin closes or `shutdown`."""
         while not self.closing:
             try:
                 line = await reader.readline()
@@ -360,23 +397,10 @@ class Adapter:
                 continue
             if not line:
                 break
-            text = line.decode("utf-8").strip()
-            if not text:
-                continue
-            try:
-                message = json.loads(text)
-            except json.JSONDecodeError:
-                print(f"testbed_core: not JSON: {text[:80]}", file=sys.stderr)
-                continue
-            if not isinstance(message, dict) or "method" not in message:
-                continue
-            task = asyncio.create_task(self.respond(message))
-            tasks.add(task)
-            task.add_done_callback(tasks.discard)
-            if message["method"] == "shutdown":
+            task = self.dispatch(line.decode("utf-8"))
+            if task is not None and json.loads(line).get("method") == "shutdown":
                 await task
-        for task in list(tasks):
-            task.cancel()
+        self.cancel_pending()
 
 
 async def _main(core: Core) -> None:
@@ -386,6 +410,13 @@ async def _main(core: Core) -> None:
     await Adapter(core).serve(reader)
 
 
+#: Set by the worker runner: `run(core)` hands it the core instead of serving stdio.
+_run_hook: Optional[Callable[[Core], None]] = None
+
+
 def run(core: Core) -> None:
-    """Serves `core` over stdin/stdout until the glue says `shutdown`."""
+    """Serves `core` over stdin/stdout until the glue says `shutdown` (or gives it to the worker runner)."""
+    if _run_hook is not None:
+        _run_hook(core)
+        return
     asyncio.run(_main(core))

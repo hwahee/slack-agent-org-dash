@@ -227,4 +227,9 @@ stop → (프로세스는 살아 있음) → start …
   - 코어가 쓰는 것(`self.ctx`): `emit(kind, summary, payload, level=, correlation_id=, latency_ms=, actor=)`, `state()`, `log()`, `decide(selector, correlation_id)`(적용하면 `fault` 알림까지), `rng`, `config`, `replica_id`·`replica_index`, `env`.
   - 오류: `CoreError(code, message, details)`는 그 코드로, 그 밖의 예외는 `data.code: 'INTERNAL'`로 돌려주고 stderr에 traceback을 씁니다. 프로세스는 끝나지 않습니다.
   - 선언은 `examples/python-core/index.ts`(`defineExternalCore`, 명령 `python3 -u examples/python-core/echo_core.py`)이고, `TESTBED_EXAMPLE_CORES=py-echo`로 켭니다([architecture.md](architecture.md) §7).
+- **워커 실행기** `python3 -m testbed_core.worker <코어 파일> --url <ws[s]://…/testbed/workers> --core <id> [--replica rN] [--name 이름]`(표준 라이브러리만, WebSocket 클라이언트는 `testbed_core/websocket.py`). 같은 코어 파일을 stdio와 워커 어느 쪽으로도 실행하고, 코어는 `self.ctx.transport`(`stdio` | `worker`)와 `self.ctx.env_prefix`로만 차이를 압니다.
+  - 토큰은 `TESTBED_CONTROL_TOKEN` env에서 읽어 `Authorization`으로 보냅니다(인자로 받지 않음).
+  - 재접속: 끊기면 1초부터 2배씩 최대 30초 간격으로 다시 붙고, 붙어 있던 자리로 돌아갑니다. 끊긴 동안은 코어를 멈춥니다. 4410 → 종료 코드 0, 4400·4404·HTTP 401·403 → 사유를 stderr에 쓰고 종료 코드 2, 4409 → 다시 시도.
+  - 워커 코어의 env 접두사와 이벤트 kind는 코어 id에서 나옵니다(`py-echo-remote` → `PY_ECHO_REMOTE_*`, `py-echo-remote.data.echoed`). 워커는 자기 프로세스의 env를 씁니다(§2의 전달 규칙은 stdio만).
+  - 예제 `py-echo-remote`(`TESTBED_EXAMPLE_CORES=py-echo-remote`)와 docker compose 예제는 [examples/python-core/README.md](../../examples/python-core/README.md)의 "원격 워커로 돌리기"입니다(`compose.yaml`, `Dockerfile.worker`).
 - 다른 언어는 필요해질 때 추가합니다.

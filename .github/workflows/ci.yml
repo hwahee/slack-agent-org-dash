@@ -118,6 +118,22 @@ jobs:
             sleep 1
           done
 
+      # The workers connect on their own a moment after the testbed is up; the
+      # smoke's common check needs every core running, the worker core included.
+      - name: Wait for both workers
+        run: |
+          set -a; . examples/python-core/.env; set +a
+          for i in $(seq 1 60); do
+            state=$(curl -sf -H 'X-Testbed-Actor: ci' -H "Authorization: Bearer $TESTBED_CONTROL_TOKEN" \
+              http://localhost:40000/testbed/api/status \
+              | jq -r '.cores[] | select(.id == "py-echo-remote") | .state')
+            [ "$state" = running ] && exit 0
+            sleep 1
+          done
+          echo "py-echo-remote is still '$state' after 60 s"
+          docker compose -f examples/python-core/compose.yaml logs
+          exit 1
+
       - name: MCP smoke against compose
         run: |
           set -a; . examples/python-core/.env; set +a

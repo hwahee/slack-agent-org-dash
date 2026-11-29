@@ -184,6 +184,7 @@ docker compose -f examples/python-core/compose.yaml down
 - 대시보드는 `http://localhost:40000`입니다. 워커의 데이터면(`tcp://worker:40002`)은 compose 네트워크 안에서만 닿으므로,
   밖에서 돌린 스모크의 `py-echo-remote` 시나리오는 데이터면 단계를 건너뛰고 그 이유를 보고합니다.
 - 워커는 `restart: unless-stopped`라서 테스트베드가 다시 뜨면(4410으로 끝났다가) 다시 붙습니다.
+- 스모크는 워커 둘이 붙어 대시보드의 `py-echo-remote`가 `running`이 된 뒤에 돌립니다. 워커는 테스트베드가 뜬 뒤 몇 초 안에 스스로 붙습니다. 그 전에 돌리면 공통 점검("every core runs again after stop → start → reset")이 실패합니다. CI는 `GET /testbed/api/status`로 기다립니다(`.github/workflows/ci.yml`의 `compose` job).
 
 ### 다른 머신의 워커
 

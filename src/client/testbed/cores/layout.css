@@ -365,7 +365,13 @@
 .agent-timeline__catchup {
   stroke: var(--color-text);
   stroke-width: 1.5;
+}
+.agent-timeline__catchup--poll {
   stroke-dasharray: 3 2;
+}
+.agent-timeline__catchup--connected {
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
 }
 .agent-timeline__msg {
   cursor: pointer;
@@ -376,7 +382,9 @@
   fill: var(--color-success);
 }
 .agent-timeline__msg--catchup {
-  fill: var(--color-warning);
+  fill: var(--color-surface);
+  stroke: var(--color-text-muted);
+  stroke-width: 2;
 }
 .agent-timeline__msg--rescued {
   fill: var(--color-danger);
@@ -402,7 +410,9 @@
   background: var(--color-success);
 }
 .agent-legend--catchup {
-  background: var(--color-warning);
+  background: transparent;
+  border: 2px solid var(--color-text-muted);
+  box-sizing: border-box;
 }
 .agent-legend--rescued {
   background: var(--color-danger);
@@ -518,10 +528,18 @@
   height: 0.9rem;
   background: var(--color-danger);
 }
-.agent-swatch--tick {
+.agent-swatch--tick-poll {
   width: 0;
   height: 0.9rem;
   border-left: 2px dashed var(--color-text);
+}
+.agent-swatch--tick-connected {
+  width: 0;
+  height: 0.9rem;
+  border-left: 3px solid var(--color-primary);
+}
+.agent-swatch--blank {
+  border: 1px dashed var(--color-text-muted);
 }
 .agent-swatch--gap {
   background: var(--color-primary);
@@ -570,7 +588,7 @@
   color: var(--color-success);
 }
 .agent-messages__path--catchup {
-  color: var(--color-warning);
+  color: var(--color-text-muted);
 }
 .agent-messages__path--missed {
   color: var(--color-danger);

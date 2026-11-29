@@ -7,6 +7,7 @@
  * it up). On narrow screens the drawing keeps its size and scrolls sideways.
  */
 import type { TestbedEvent } from '@shared/testbed/events';
+import { useEffect, useRef } from 'react';
 
 import { useI18n } from '../../../i18n/locale-context';
 import { TESTID } from '../../../testing/testids';
@@ -34,11 +35,17 @@ export function AgentTimeline({
   const byId = new Map(events.map((event) => [event.id, event]));
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((share) => from + (to - from) * share);
   const uncovered = line.coveredFrom ?? to;
+  // Narrow screens scroll the drawing sideways: start at the newest end.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = scroller.current;
+    if (element) element.scrollLeft = element.scrollWidth;
+  }, []);
 
   return (
     <section className="agent-timeline" data-testid={TESTID.agent.history.timeline}>
       <h2 className="agent-card__title">{t('agent.timeline.title')}</h2>
-      <div className="agent-timeline__scroll">
+      <div className="agent-timeline__scroll" ref={scroller}>
         <svg
           className="agent-timeline__svg"
           viewBox={`0 0 ${W} ${H + 16}`}
@@ -125,7 +132,7 @@ export function AgentTimeline({
           {line.catchups.map((run) => (
             <line
               key={`k-${run.t}`}
-              className="agent-timeline__catchup"
+              className={`agent-timeline__catchup agent-timeline__catchup--${run.trigger === 'poll' ? 'poll' : 'connected'}`}
               x1={x(run.t)}
               x2={x(run.t)}
               y1={LANE.messages - 6}
@@ -187,6 +194,9 @@ export function AgentTimeline({
           <span className="agent-swatch agent-swatch--warn" /> {t('agent.legend.warn')}
         </li>
         <li>
+          <span className="agent-swatch agent-swatch--blank" /> {t('agent.legend.unknown')}
+        </li>
+        <li>
           <span className="agent-swatch agent-swatch--conn" /> {t('agent.legend.connection')}
         </li>
         <li>
@@ -202,7 +212,11 @@ export function AgentTimeline({
           <span className="agent-legend agent-legend--rescued" /> {t('agent.timeline.rescued')}
         </li>
         <li>
-          <span className="agent-swatch agent-swatch--tick" /> {t('agent.legend.catchupRun')}
+          <span className="agent-swatch agent-swatch--tick-poll" /> {t('agent.legend.catchupPoll')}
+        </li>
+        <li>
+          <span className="agent-swatch agent-swatch--tick-connected" />{' '}
+          {t('agent.legend.catchupConnected')}
         </li>
         <li>
           <span className="agent-swatch agent-swatch--gap" /> {t('agent.timeline.gaps')}

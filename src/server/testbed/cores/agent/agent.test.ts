@@ -607,7 +607,12 @@ describe('agent core — receive health', () => {
     };
     const read = { ok: true as const, value };
     const changedAt = Date.now() - 5_000;
-    const ok = healthSummary(read, judgeHealth(read, Date.now(), limits), limits, changedAt);
+    const okJudged = judgeHealth(read, Date.now(), limits);
+    // Not seen beginning: since the connection; seen: since this core judged it.
+    expect(healthSummary(read, okJudged, limits, changedAt, false).sinceAt).toBe(
+      SOCKET.connectedAt,
+    );
+    const ok = healthSummary(read, okJudged, limits, changedAt, true);
     expect(ok).toMatchObject({
       health: 'ok',
       sinceAt: new Date(changedAt).toISOString(),

@@ -97,13 +97,13 @@ Slack 에이전트(`slack-agent-org`)가 실행 중에 남기는 진단 기록�
 - 상태가 바뀔 때만 `agent.health.changed`를 냅니다(시작 후 첫 판정도 `from: null`로 냄).
 - 코어 상태의 `summary`(`status().summary`, 매 판정마다 갱신): 대시보드의 수신 상태 카드가 이것을 읽습니다.
 
-  | 키                                     | 값                                                                                                                                                                                          |
-  | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `health`, `reason`                     | 판정한 상태와 이유                                                                                                                                                                          |
-  | `sinceAt`                              | 그 상태가 시작된 시각(UTC ISO). `deaf`는 마지막 ping(없으면 `connectedAt`) + `pingStaleSec`, `stopped`는 `writtenAt` + `snapshotStaleSec`. 그 밖의 상태는 이 코어가 처음 그렇게 판정한 시각 |
-  | `conn`, `lastPingAt`, `pingStaleSec`   | 스냅샷의 연결 번호와 마지막 ping(없으면 `connectedAt`), 없으면 `null`. 판정에 쓴 문턱                                                                                                       |
-  | `inboxPending`, `inboxOldestWaitingMs` | 스냅샷 `inbox`의 `pending`, `oldestWaitingMs`, 없으면 `null`                                                                                                                                |
-  | `turnConversation`, `turnStartedAt`    | 스냅샷 `turn`의 `conversation`, `startedAt`, 없으면 `null`                                                                                                                                  |
+  | 키                                     | 값                                                                                                                                                                                                                                                                  |
+  | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `health`, `reason`                     | 판정한 상태와 이유                                                                                                                                                                                                                                                  |
+  | `sinceAt`                              | 그 상태가 시작된 시각(UTC ISO). `deaf`는 마지막 ping(없으면 `connectedAt`) + `pingStaleSec`, `stopped`는 `writtenAt` + `snapshotStaleSec`, 시작·리셋 뒤 첫 판정이 `ok`면 `connectedAt`(그 연결 동안은 정상이었다고 봄). 그 밖에는 이 코어가 처음 그렇게 판정한 시각 |
+  | `conn`, `lastPingAt`, `pingStaleSec`   | 스냅샷의 연결 번호와 마지막 ping(없으면 `connectedAt`), 없으면 `null`. 판정에 쓴 문턱                                                                                                                                                                               |
+  | `inboxPending`, `inboxOldestWaitingMs` | 스냅샷 `inbox`의 `pending`, `oldestWaitingMs`, 없으면 `null`                                                                                                                                                                                                        |
+  | `turnConversation`, `turnStartedAt`    | 스냅샷 `turn`의 `conversation`, `startedAt`, 없으면 `null`                                                                                                                                                                                                          |
 
 ### 5.4 경계와 실패
 
@@ -285,6 +285,11 @@ Slack 에이전트(`slack-agent-org`)가 실행 중에 남기는 진단 기록�
 
 - 고유 화면의 testid 접두사는 `TESTID.agent.*`입니다.
 - 구현(M3b): 두 보기는 고를 때 그립니다. 접힌 공통 영역(에이전트 타임라인, 설정·코어, 연결)은 보기와 따로 늘 그려 두고 "실시간"에서는 숨깁니다. 그래서 보기를 오가도 설정 편집 중인 입력이 남습니다. "이벤트 로그 전체"는 펼 때 그립니다(숨긴 채 그린 이벤트 로그는 펼쳐도 최신 행으로 내려가지 않음. `testbed-base`에 제안). 필터는 주소에 남습니다.
+- 검토(M3b, ui-design §7) 뒤 더한 것:
+  - 실시간 왼쪽 열 상태 카드 아래에 "최근 메시지" 5건(보낸 시각·길·지연, 놓친 것은 "놓침 → 따라잡기로 건짐"). 10.3의 메시지 "최근 목록"을 첫 화면에 둔 것입니다. 좁은 화면에서는 상태 카드 바로 다음입니다.
+  - 지난 기록 요약 카드에 "먹통(deaf)"(기간 안의 deaf 시간·구간 수, 지금도 deaf인지)을 더해 다섯 개입니다.
+  - 시간축 범례에 상태 색, 연결, 끊김, 따라잡기(폴링/재연결), 잠자기, 기록 범위 밖(빗금)을 둡니다.
+  - 기간은 주소의 `?period=`에 남습니다(6h는 생략). 실시간의 "지난 24시간 놓친 메시지" 링크는 24h로 엽니다.
 - 시간축의 상태 띠에서 지금 상태는 코어 `summary.sinceAt`(5.3)부터 그립니다. 코어가 시작·리셋하면 지난 기록을 다시 읽으므로, 시간축은 마지막 `agent.tail.started` 뒤의 이벤트만 씁니다.
 
 ## 11. 마일스톤과 수용 기준

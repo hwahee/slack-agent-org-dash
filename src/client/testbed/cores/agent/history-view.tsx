@@ -227,11 +227,15 @@ export function HistoryView() {
               <ol className="agent-list">
                 {data.messages.rescued.map((message) => (
                   <li key={message.id}>
-                    <span className="agent-list__when">{localStamp(message.t)}</span>{' '}
+                    <span className="agent-list__when">
+                      {t('agent.list.sent', {
+                        at: localStamp(Date.parse(message.t) - message.delayMs),
+                      })}
+                    </span>{' '}
                     <span className="agent-list__strong">
                       {t('agent.list.delay', { age: ageText(t, message.delayMs) })}
                     </span>{' '}
-                    <code>{message.id}</code> · {message.outcome}
+                    <code>{message.id}</code>
                   </li>
                 ))}
               </ol>

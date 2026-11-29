@@ -60,14 +60,17 @@ export function judgeHealth(read: SnapshotRead, now: number, limits: HealthLimit
  *
  * `sinceAt` is when the state began, as far as the snapshot can tell: `deaf`
  * began `pingStaleSec` after the last ping, `stopped` `snapshotStaleSec`
- * after the last snapshot. For the other states the snapshot cannot tell, so
- * it is when this core first judged that state (`changedAt`).
+ * after the last snapshot. `ok` that this core did not see begin (its first
+ * judgment after a start or reset, `sawChange` false) began no later than the
+ * connection did: `connectedAt`. Otherwise it is when this core first judged
+ * that state (`changedAt`).
  */
 export function healthSummary(
   read: SnapshotRead,
   health: AgentHealth,
   limits: HealthLimits,
   changedAt: number,
+  sawChange = true,
 ): Record<string, string | number | boolean | null> {
   const snapshot =
     read.ok && validateSnapshot(read.value).ok ? (read.value as StatusSnapshot) : null;
@@ -82,7 +85,9 @@ export function healthSummary(
       ? after(lastPingAt, limits.pingStaleSec)
       : health.state === 'stopped'
         ? after(snapshot?.writtenAt, limits.snapshotStaleSec)
-        : null;
+        : health.state === 'ok' && !sawChange
+          ? (socket?.connectedAt ?? null)
+          : null;
   return {
     health: health.state,
     reason: health.reason,

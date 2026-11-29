@@ -43,6 +43,8 @@ export class AgentCore implements CoreInstance {
   private health: AgentHealth | null = null;
   private summary: Record<string, string | number | boolean | null> | undefined;
   private healthChangedAt = 0;
+  /** Whether this core saw the current state begin (false: its first judgment after a start or reset). */
+  private sawChange = false;
   private startedDataDir: string | undefined;
   private unreadableShown = false;
   private counters = { recordsRead: 0, invalidRecords: 0, rescuedMessages: 0, socketCloses: 0 };
@@ -69,6 +71,8 @@ export class AgentCore implements CoreInstance {
     const backfillFrom = this.backfillFrom(Date.now());
     this.tailer = new Tailer(this.source, { backfillFrom });
     this.tailStarted('start', backfillFrom);
+    // A start reads afresh: its first judgment is `from: null` (§5.3).
+    this.health = null;
     this.running = true;
     this.lastTick = undefined;
     await this.tick();
@@ -218,8 +222,11 @@ export class AgentCore implements CoreInstance {
     const next = judgeHealth(read, judgedAt, limits);
     const previous = this.health;
     this.health = next;
-    if (previous?.state !== next.state) this.healthChangedAt = judgedAt;
-    this.summary = healthSummary(read, next, limits, this.healthChangedAt);
+    if (previous?.state !== next.state) {
+      this.healthChangedAt = judgedAt;
+      this.sawChange = previous !== null;
+    }
+    this.summary = healthSummary(read, next, limits, this.healthChangedAt, this.sawChange);
     if (previous?.state === next.state) return;
     this.emit(
       'agent.health.changed',

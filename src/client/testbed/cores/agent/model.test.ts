@@ -190,6 +190,7 @@ describe('ping age graph', () => {
 });
 
 test('ageParts picks the unit', () => {
+  expect(ageParts(600)).toEqual(['0.6', 's']);
   expect(ageParts(12_400)).toEqual(['12', 's']);
   expect(ageParts(4.2 * 60_000)).toEqual(['4.2', 'm']);
   expect(ageParts(31.7 * 3_600_000)).toEqual(['31.7', 'h']);

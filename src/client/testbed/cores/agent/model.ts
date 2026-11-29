@@ -293,6 +293,7 @@ export function graphLines(
 /** A duration in its largest sensible unit: `[value, unit]`, value with one decimal from minutes up. */
 export function ageParts(ms: number): [string, 's' | 'm' | 'h' | 'd'] {
   const sec = Math.max(0, ms) / 1000;
+  if (sec < 10) return [sec.toFixed(1), 's'];
   if (sec < 60) return [String(Math.round(sec)), 's'];
   if (sec < 3600) return [(sec / 60).toFixed(1), 'm'];
   if (sec < 86_400 * 2) return [(sec / 3600).toFixed(1), 'h'];

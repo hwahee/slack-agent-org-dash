@@ -29,7 +29,9 @@ test.describe('답이 늦을 때 — 귀가 지금 살아 있나, 언제부터 �
     await atWidth(page, 1440);
     const card = page.getByTestId(TESTID.agent.healthCard);
     await expect(card.getByTestId(TESTID.agent.healthState)).toHaveText('OK');
-    await expect(card.getByTestId(TESTID.agent.pingAge)).toHaveText(/^ping \d+s ago$/);
+    await expect(card.getByTestId(TESTID.agent.pingAge)).toHaveText(/^ping \d+(\.\d)?s ago$/);
+    // OK since the connection began (2 h ago), not since the dashboard looked.
+    await expect(card.getByTestId(TESTID.agent.since)).toContainText('(2.0 h)');
     await expect(card.getByTestId(TESTID.agent.rescuedLink)).toHaveText(
       'Nothing missed in the last 24 h',
     );

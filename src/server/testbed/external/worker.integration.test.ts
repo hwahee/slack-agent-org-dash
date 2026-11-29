@@ -15,6 +15,7 @@ import { REPO_ROOT } from '../smoke/load';
 import { startTestServer } from '../testing';
 import { defineExternalCore } from './define';
 import { fakeInitializeResult } from './fake-core-spec';
+import { isLoopback } from './workers';
 
 const FAKE = join(REPO_ROOT, 'src/server/testbed/external/fake-core.ts');
 const human = { actor: 'human' as const };
@@ -136,8 +137,9 @@ describe('worker slots', () => {
     const connected = events('testbed.core.worker.connected');
     expect(connected.map((event) => event.replica).sort()).toEqual(['r0', 'r1']);
     expect(connected[0]?.payload).toMatchObject({ worker: { host: 'fake-host' } });
-    expect(String((connected[0]?.payload as { remoteAddress?: string }).remoteAddress)).toContain(
-      '127.0.0.1',
+    // A loopback address: 127.0.0.1, or ::1 where `localhost` resolves to IPv6 first (CI).
+    expect(isLoopback((connected[0]?.payload as { remoteAddress?: string }).remoteAddress)).toBe(
+      true,
     );
 
     const manifest = control.getManifest(human).cores.find((core) => core.id === 'fake');
@@ -350,7 +352,7 @@ describe('surfaces (M23)', () => {
     await until(() => host.status('fake').replicas?.[0]?.state === 'running');
     const [r0, r1] = host.status('fake').replicas ?? [];
     expect(r0?.worker).toMatchObject({ name: 'worker-a', host: 'fake-host' });
-    expect(r0?.worker?.remoteAddress).toContain('127.0.0.1');
+    expect(isLoopback(r0?.worker?.remoteAddress)).toBe(true);
     expect(Date.now() - Date.parse(r0?.worker?.connectedAt ?? '')).toBeLessThan(10_000);
     expect(r0?.waitingSince).toBeUndefined();
     expect(r1).toMatchObject({ state: 'idle', detail: 'waiting for worker' });
@@ -360,7 +362,7 @@ describe('surfaces (M23)', () => {
     const info = createTools(control)().get('testbed_info');
     const output = await info?.call({}, human);
     expect(output?.text).toMatch(
-      /^fake idle worker 1\/2 \(r0 running worker-a@\S*127\.0\.0\.1, r1 waiting\) tcp:\/\/127\.0\.0\.1:9000 actions: /m,
+      /^fake idle worker 1\/2 \(r0 running worker-a@\S+, r1 waiting\) tcp:\/\/127\.0\.0\.1:9000 actions: /m,
     );
     expect(JSON.stringify(output?.structured)).toContain('"transport":"worker"');
   });

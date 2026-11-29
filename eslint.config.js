@@ -220,7 +220,11 @@ export default tseslint.config(
   // later block replaces the options of the same rule.
   {
     files: ['src/server/testbed/cores/agent/**/*.{ts,tsx}'],
-    ignores: ['src/server/testbed/cores/agent/**/*.test.{ts,tsx}'],
+    // Tests and scenes write synthetic agent folders of their own; the core does not.
+    ignores: [
+      'src/server/testbed/cores/agent/**/*.test.{ts,tsx}',
+      'src/server/testbed/cores/agent/scenes/**',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',

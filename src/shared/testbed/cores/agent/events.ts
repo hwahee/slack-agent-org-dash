@@ -35,6 +35,8 @@ export interface AgentEventPayloads {
   'agent.record.invalid': { file: string; line: number; problem: string; preview: string };
   'agent.contract.mismatch': { file: string; found: unknown; expected: number };
   'agent.source.unreadable': { dataDir: string; error: string };
+  /** A (re)read begins: after it, the past records come again (start, reset). */
+  'agent.tail.started': { dataDir: string; backfillFrom: string | null; cause: 'start' | 'reset' };
 }
 
 /** Extra fields on a moved-over record's payload (§5.2). */

@@ -13,8 +13,12 @@ import { searchWithView, viewFromSearch } from './layout-view';
 const VIEWS = ['live', 'history'] as const;
 
 describe('layout', () => {
-  test("this repository's layout is the default one", () => {
-    expect(layout.id).toBe('default');
+  // slack-agent-org-dash: this testbed owns its layout (cores/layout.tsx, id
+  // 'agent'), so the repository's layout is not 'default' here. Until
+  // testbed-base settles it (hwahee/testbed-base#30 item 1), check the layout
+  // this repository ships; the default layout's own shape is unchanged.
+  test("this repository's layout is the testbed's own one", () => {
+    expect(layout.id).toBe('agent');
     expect(layout.footer).toBeUndefined();
   });
 });

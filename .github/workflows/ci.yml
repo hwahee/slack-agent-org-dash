@@ -114,7 +114,7 @@ jobs:
           echo "TESTBED_CONTROL_TOKEN=ci-$(openssl rand -hex 16)" > examples/python-core/.env
           docker compose -f examples/python-core/compose.yaml up -d --build
           for i in $(seq 1 60); do
-            curl -sf http://localhost:40000/api/health/ready >/dev/null && break
+            curl -sf http://localhost:40010/api/health/ready >/dev/null && break
             sleep 1
           done
 
@@ -125,7 +125,7 @@ jobs:
           set -a; . examples/python-core/.env; set +a
           for i in $(seq 1 60); do
             state=$(curl -sf -H 'X-Testbed-Actor: ci' -H "Authorization: Bearer $TESTBED_CONTROL_TOKEN" \
-              http://localhost:40000/testbed/api/status \
+              http://localhost:40010/testbed/api/status \
               | jq -r '.cores[] | select(.id == "py-echo-remote") | .state')
             [ "$state" = running ] && exit 0
             sleep 1
@@ -137,7 +137,7 @@ jobs:
       - name: MCP smoke against compose
         run: |
           set -a; . examples/python-core/.env; set +a
-          bun run testbed:smoke --url http://localhost:40000 \
+          bun run testbed:smoke --url http://localhost:40010 \
             || { docker compose -f examples/python-core/compose.yaml logs; exit 1; }
 
       - name: Stop

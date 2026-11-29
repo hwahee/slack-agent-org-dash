@@ -111,6 +111,11 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # `up` has failed with "0.0.0.0:40010 already in use" on the runner: show
+      # who holds the port first, so the failure names it.
+      - name: Who holds port 40010
+        run: sudo ss -ltnp 'sport = :40010' || true
+
       - name: Start the testbed and two workers
         run: |
           echo "TESTBED_CONTROL_TOKEN=ci-$(openssl rand -hex 16)" > examples/python-core/.env

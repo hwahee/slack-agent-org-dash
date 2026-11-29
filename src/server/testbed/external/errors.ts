@@ -32,7 +32,8 @@ function issuesFrom(details: unknown, message: string): ValidationIssue[] {
  *   keeps that code and its HTTP status;
  * - any other code → `CORE_ERROR` (502) with `details.coreCode`;
  * - no answer in time → `CORE_TIMEOUT` (504); the process ended → `CORE_ERROR`
- *   with `coreCode: 'EXITED'`.
+ *   with `coreCode: 'EXITED'`; a worker's connection closed → `CORE_ERROR` with
+ *   `coreCode: 'DISCONNECTED'`.
  */
 export function fromCoreCall(core: string, replica: string, error: unknown): Error {
   if (error instanceof RpcTimeoutError) {
@@ -40,6 +41,13 @@ export function fromCoreCall(core: string, replica: string, error: unknown): Err
       'CORE_TIMEOUT',
       `코어(${core} ${replica})가 ${error.method}에 ${error.timeoutMs}ms 안에 답하지 않음. 코어 로그를 보고 다시 시도하거나 requestTimeoutMs를 늘림`,
       { core, replica, method: error.method, timeoutMs: error.timeoutMs },
+    );
+  }
+  if (error instanceof RpcClosedError && error.how === 'disconnected') {
+    return new TestbedError(
+      'CORE_ERROR',
+      `코어(${core} ${replica})의 워커 연결이 ${error.method}에 답하기 전에 끊김. 워커가 다시 붙은 뒤 다시 시도`,
+      { core, replica, method: error.method, coreCode: 'DISCONNECTED' },
     );
   }
   if (error instanceof RpcClosedError) {

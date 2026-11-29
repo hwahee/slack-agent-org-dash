@@ -48,6 +48,8 @@ export interface CoreHostOptions {
   cwd?: string;
   /** External cores' supervisor timings — shortened in tests (protocol §8). */
   externalTiming?: { restartBackoffMs?: number; stableMs?: number };
+  /** A worker slot disconnected this long → `testbed.core.worker.missing` (default 30 s). */
+  workerGraceMs?: number;
 }
 
 /** An in-proc core or an external one, as listed in `cores/index.ts`. */
@@ -59,6 +61,8 @@ export interface CoreDescription {
   kind: CoreKind;
   title: string;
   external: boolean;
+  /** An external core's transport (protocol §7). */
+  transport?: 'stdio' | 'worker';
   /** The configured replica count (1 for in-proc cores). */
   replicas: number;
   configSchema: Record<string, unknown>;
@@ -170,6 +174,9 @@ export class CoreHost {
           ...(this.options.externalTiming === undefined
             ? {}
             : { timing: this.options.externalTiming }),
+          ...(this.options.workerGraceMs === undefined
+            ? {}
+            : { workerGraceMs: this.options.workerGraceMs }),
         }),
       );
       this.order.push(id);
@@ -255,6 +262,13 @@ export class CoreHost {
       }
       if (this.get(id).config.autoStart) await this.start(id);
     }
+  }
+
+  /** For `/testbed/workers`: the worker core a `hello` names. */
+  workerCore(id: string): ExternalCore | 'not-a-worker-core' | undefined {
+    const external = this.externals.get(id);
+    if (external?.transport === 'worker') return external;
+    return this.order.includes(id) ? 'not-a-worker-core' : undefined;
   }
 
   /** Ends every external core's processes (after `stopAll`, at shutdown). */
@@ -386,6 +400,7 @@ export class CoreHost {
         kind: external.kind,
         title: external.title,
         external: true,
+        transport: external.transport,
         replicas: external.getConfig().replicas,
         ...external.describe(),
       };

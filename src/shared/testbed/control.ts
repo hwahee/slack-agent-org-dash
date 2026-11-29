@@ -30,6 +30,8 @@ export interface TestbedManifest {
     state: CoreState;
     /** A process of its own (docs/testbed/external-core-protocol.md). */
     external: boolean;
+    /** An external core's transport: processes the glue spawns, or remote workers that connect (§7). */
+    transport?: 'stdio' | 'worker';
     /** The configured replica count (1 for in-proc cores). */
     replicas: number;
     endpoints: CoreEndpoint[];

@@ -236,7 +236,7 @@
 }
 ```
 
-- 코어마다 `external`(외부 프로세스 코어인지)과 `replicas`(설정된 복제 수. in-proc 코어는 1)가 있습니다. 외부 코어의 `configSchema`·`actions`·`faults`는 프로세스의 `initialize` 응답 그대로입니다(glue 필드 §2.1은 스키마에 없지만 `GET /cores/:core/config`에는 들어 있음). `initialize`에 실패한 코어는 `state: 'error'`, 액션 없이 나옵니다.
+- 코어마다 `external`(외부 프로세스 코어인지)과 `replicas`(설정된 복제 수. in-proc 코어는 1)가 있습니다. 외부 코어에는 `transport`(`stdio` | `worker`)가 더 있습니다. 워커 코어는 첫 워커가 붙기 전까지 `configSchema`가 빈 객체, `actions`가 빈 목록입니다([external-core-protocol.md](external-core-protocol.md) §7.2). 외부 코어의 `configSchema`·`actions`·`faults`는 프로세스의 `initialize` 응답 그대로입니다(glue 필드 §2.1은 스키마에 없지만 `GET /cores/:core/config`에는 들어 있음). `initialize`에 실패한 코어는 `state: 'error'`, 액션 없이 나옵니다.
 - `version`은 빌드의 git SHA, `baseVersion`은 이 테스트베드가 머지한 `testbed-base`의 공통 런타임 버전(`src/server/testbed/version.ts`)입니다.
 - `publicUrl`은 `TESTBED_PUBLIC_URL`입니다. 대시보드 연결 패널의 MCP URL과 `.mcp.json` 조각은 모두 이 값으로 만듭니다.
 - 타입은 `src/shared/testbed/control.ts`의 `TestbedManifest`입니다(`TestbedStatus`, WS 메시지 `TestbedSocketMessage`도 같은 곳).
@@ -244,11 +244,12 @@
 
 ## 7. 인증
 
-| 대상                          | 로컬               | 공용 서버·클라우드                                                            |
-| ----------------------------- | ------------------ | ----------------------------------------------------------------------------- |
-| 대시보드(사람)                | 없음               | `AUTH_DRIVER=oidc`(보일러플레이트의 회원 로그인). 브라우저에 토큰을 두지 않음 |
-| 제어면 MCP/REST (에이전트·CI) | 없음               | `TESTBED_CONTROL_TOKEN` Bearer                                                |
-| 데이터면                      | 코어별 (대개 없음) | 코어별. 제품의 인증 처리를 시험하는 것이 목적이면 그 코어의 스펙에서 정함     |
+| 대상                          | 로컬                                          | 공용 서버·클라우드                                                                                             |
+| ----------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 대시보드(사람)                | 없음                                          | `AUTH_DRIVER=oidc`(보일러플레이트의 회원 로그인). 브라우저에 토큰을 두지 않음                                  |
+| 제어면 MCP/REST (에이전트·CI) | 없음                                          | `TESTBED_CONTROL_TOKEN` Bearer                                                                                 |
+| 원격 워커 `/testbed/workers`  | 루프백 주소만(프록시 거치지 않음, 아니면 403) | `TESTBED_CONTROL_TOKEN` Bearer(없거나 틀리면 401). [external-core-protocol.md](external-core-protocol.md) §7.2 |
+| 데이터면                      | 코어별 (대개 없음)                            | 코어별. 제품의 인증 처리를 시험하는 것이 목적이면 그 코어의 스펙에서 정함                                      |
 
 - actor 판별
   - 대시보드 세션에서 온 요청: `human`
@@ -260,16 +261,17 @@
 
 ## 8. 코드 위치
 
-| 무엇                               | 위치                                       |
-| ---------------------------------- | ------------------------------------------ |
-| 제어 서비스                        | `src/server/testbed/control/service.ts`    |
-| 제어 락(REST lease, MCP 세션 함수) | `src/server/testbed/control/lease.ts`      |
-| caller 판별·토큰                   | `src/server/testbed/http/auth.ts`          |
-| REST 어댑터                        | `src/server/testbed/http/rest.ts`          |
-| WS 어댑터                          | `src/server/testbed/http/ws.ts`            |
-| 강제 해제 경로·라우트 묶음         | `src/server/testbed/http/routes.ts`        |
-| 조립(부팅)                         | `src/server/testbed/runtime.ts`            |
-| `bun run testbed:release`          | `scripts/testbed-release.ts`               |
-| 오류 코드·HTTP 상태, `LeaseView`   | `src/shared/testbed/errors.ts`, `lease.ts` |
+| 무엇                                    | 위치                                       |
+| --------------------------------------- | ------------------------------------------ |
+| 제어 서비스                             | `src/server/testbed/control/service.ts`    |
+| 원격 워커 게이트웨이 `/testbed/workers` | `src/server/testbed/external/workers.ts`   |
+| 제어 락(REST lease, MCP 세션 함수)      | `src/server/testbed/control/lease.ts`      |
+| caller 판별·토큰                        | `src/server/testbed/http/auth.ts`          |
+| REST 어댑터                             | `src/server/testbed/http/rest.ts`          |
+| WS 어댑터                               | `src/server/testbed/http/ws.ts`            |
+| 강제 해제 경로·라우트 묶음              | `src/server/testbed/http/routes.ts`        |
+| 조립(부팅)                              | `src/server/testbed/runtime.ts`            |
+| `bun run testbed:release`               | `scripts/testbed-release.ts`               |
+| 오류 코드·HTTP 상태, `LeaseView`        | `src/shared/testbed/errors.ts`, `lease.ts` |
 
 - P2의 MCP 어댑터는 `LeaseManager.authorize`에 `sessionId`가 든 caller를 넘겨 첫 조작 때 자동 획득·호출마다 연장을 받고, 세션이 끝나면 `releaseSession(sessionId)`을 부릅니다.

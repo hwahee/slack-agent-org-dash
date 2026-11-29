@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { checkNames, defineScene, loadScenes, missingCores } from './index';
+import { checkNames, defineScene, loadScenes, missingCores, runSceneSetup } from './index';
 
 const scene = (name: string, cores?: string[]) =>
   defineScene({
@@ -36,6 +36,35 @@ describe('scenes', () => {
   test('the cores a scene needs that the instance lacks', () => {
     expect(missingCores(scene('any'), ['sample'])).toEqual([]);
     expect(missingCores(scene('two', ['sample', 'py-echo']), ['sample'])).toEqual(['py-echo']);
+  });
+
+  test('a scene whose cores the instance lacks is skipped; its setup does not run', async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: () =>
+        Response.json({ name: 'testbed-demo', version: '0', cores: [{ id: 'observer' }] }),
+    });
+    try {
+      let ran = false;
+      const result = await runSceneSetup(
+        { url: server.url.href },
+        defineScene({
+          name: 'needs-sample',
+          title: '',
+          spec: '',
+          requires: { cores: ['sample'] },
+          setup: () => {
+            ran = true;
+            return Promise.resolve();
+          },
+        }),
+      );
+      expect(result.skipped).toBe('requires core sample');
+      expect(ran).toBe(false);
+      await result.cleanup();
+    } finally {
+      await server.stop(true);
+    }
   });
 
   test('loads the scene files of testbed cores and test cores, in path order', async () => {

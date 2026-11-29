@@ -17,6 +17,7 @@
 | [control-plane.md](control-plane.md)                   | 제어 서비스, 제어 락, REST, MCP, WS, 매니페스트, 인증               | 제어면(조작·관찰 통로)을 다룰 때             |
 | [dashboard.md](dashboard.md)                           | 대시보드 프레임과 배치, 공통 컴포넌트, 기본 배치, 패널 슬롯, testid | 화면을 만들 때                               |
 | [faults-and-seed.md](faults-and-seed.md)               | 공통 결함 주입 모델, seed 재현성                                    | 결함 주입이나 무작위 동작을 다룰 때          |
+| [ui-design.md](ui-design.md)                           | 대시보드 배치를 정하는 절차: 장면·핵심 질문, 배치안, 검토           | 대시보드 배치를 정하거나 고칠 때             |
 | [ports.md](ports.md)                                   | 포트 블록 대장, WSL2/Windows 주의                                   | 새 테스트베드를 만들 때(블록 등록이 첫 작업) |
 | [spec-template.md](spec-template.md)                   | 각 테스트베드 `docs/spec.md`의 틀과 좋은 스펙의 기준                | 스펙을 쓰거나 읽을 때                        |
 | [verification.md](verification.md)                     | 검증 단계와 마일스톤 완료 판정                                      | 마일스톤을 끝낼 때                           |

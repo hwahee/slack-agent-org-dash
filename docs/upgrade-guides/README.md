@@ -30,3 +30,4 @@
 | [2026-10 회원 서버로 로그인 (OIDC)](2026-10-oidc-sign-in.md)                          | `boilerplate`  | #23 서비스가 회원 서버에서 로그인, dev 드라이버·`users` 테이블 제거                 |
 | [2026-11 스킨 이름 변경](2026-11-skin-rename.md)                                      | `boilerplate`  | #28 스킨 `a`/`b` → `standard`/`contrast`, contrast를 standard 모양으로              |
 | [2026-11 보일러플레이트 데모 제거](2026-11-testbed-demo-removal.md)                   | `testbed-base` | Todos·채팅 데모 제거와 보일러플레이트 머지 때의 충돌 해결 원칙, 테스트베드 기본값   |
+| [2026-11 대시보드 배치와 UI 시험 구조](2026-11-dashboard-layout.md)                   | `testbed-base` | P6(M15–M20): 프레임·배치 분리, 계약 시험·장면 시험, 샘플 코어 이동, 화면 캡처       |

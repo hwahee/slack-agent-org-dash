@@ -72,6 +72,10 @@ jobs:
         env:
           TESTBED_REQUIRE_PYTHON: '1'
 
+      # The screen capture: scenes, sizes, themes, the lease set (docs/testbed/verification.md §6).
+      - name: Screen capture
+        run: bun run test:capture
+
       # A testbed that renamed the package, moved the port block and dropped
       # the sample core still passes the common tests (docs/spec.md §11 M15).
       - name: Downstream simulation

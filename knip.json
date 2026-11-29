@@ -8,6 +8,8 @@
     "scripts/*.ts",
     "src/server/testbed/cores/*/smoke/*.smoke.ts",
     "src/server/testbed/testing/*/smoke/*.smoke.ts",
+    "src/server/testbed/cores/*/scenes/*.scene.ts",
+    "src/server/testbed/testing/*/scenes/*.scene.ts",
     "examples/**/*.ts",
     "src/server/testbed/external/fake-core.ts",
     "e2e/**/*.e2e.ts",

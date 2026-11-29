@@ -85,8 +85,9 @@ export function missingCores(scene: SceneDefinition, cores: readonly string[]): 
 }
 
 /**
- * Runs a scene's `setup` against an instance. Resolves with `cleanup` (ends
- * the Run it left open, gives back the lease, closes its sessions and
+ * Runs a scene's `setup` against an instance, then gives back the lease its
+ * sessions took (what it built stays: the open Run, connections). Resolves
+ * with `cleanup` (ends the Run it left open, closes its sessions and
  * connections), or with `skipped` when the instance lacks a core it needs.
  */
 export async function runSceneSetup(
@@ -105,6 +106,9 @@ export async function runSceneSetup(
   try {
     const t = await createContext(state, manifest);
     await scene.setup(t);
+    // An MCP session takes the lease with its first operation. The scene is
+    // the data; whether the lease is held is the caller's (`--lease`, `withLease`).
+    for (const session of state.sessions) await session.tool('release_control');
   } catch (error) {
     await cleanUp(state);
     throw error;

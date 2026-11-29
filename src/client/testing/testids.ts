@@ -187,6 +187,28 @@ export const TESTID = {
     coresOverlay: 'testbed.cores-overlay',
     detailOverlay: 'testbed.detail-overlay',
   },
+  /** The agent core's own screens (docs/spec.md §10.6): the live and history views. */
+  agent: {
+    healthCard: 'agent.health-card',
+    healthState: 'agent.health-card.state',
+    pingAge: 'agent.health-card.ping-age',
+    since: 'agent.health-card.since',
+    refresh: 'agent.health-card.refresh',
+    rescuedLink: 'agent.health-card.rescued-link',
+    pingGraph: 'agent.ping-graph',
+    incoming: 'agent.incoming',
+    live: 'agent.live',
+    history: {
+      root: 'agent.history',
+      period: (name: string) => `agent.history.period.${name}`,
+      summary: (name: string) => `agent.history.summary.${name}`,
+      timeline: 'agent.history.timeline',
+      rescued: 'agent.history.rescued',
+      closes: 'agent.history.closes',
+      events: 'agent.history.events',
+      eventsToggle: 'agent.history.events.toggle',
+    },
+  },
   designSystem: {
     page: 'design-system.page',
     section: (name: string) => `design-system.section.${name}`,

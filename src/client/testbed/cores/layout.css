@@ -7,3 +7,453 @@
  * Use the design tokens (src/client/styles/tokens.css: --space-*, --color-*,
  * --font-size-*, --control-height …) so every skin and theme follows.
  */
+
+/* ── Agent layout (docs/spec.md §10.5, 안 C) ─────────────────────────────── */
+
+.agent-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.agent-views {
+  margin-bottom: 0;
+}
+
+.agent-card__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-heading);
+  color: var(--color-text-muted);
+}
+
+.agent-muted {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* Live: a left column (health, Run) and the rest; one column under 1024 px. */
+.agent-live {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: 20rem minmax(0, 1fr);
+  grid-template-areas:
+    'health graph'
+    'health incoming'
+    'runs incoming'
+    'runs detail';
+  grid-template-rows: auto auto 1fr auto;
+}
+
+@media (max-width: 1439px) {
+  .agent-live {
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1023px) {
+  .agent-live {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'health' 'graph' 'incoming' 'detail' 'runs';
+    grid-template-rows: none;
+  }
+}
+
+.agent-live__health {
+  grid-area: health;
+}
+.agent-live__graph {
+  grid-area: graph;
+}
+.agent-live__incoming {
+  grid-area: incoming;
+  min-width: 0;
+}
+.agent-live__detail {
+  grid-area: detail;
+  min-width: 0;
+  max-height: 22rem;
+  overflow: auto;
+}
+.agent-live__runs {
+  grid-area: runs;
+  align-self: start;
+}
+
+.agent-live__incoming .tb-log__viewport {
+  height: 16rem;
+}
+
+.agent-live__health,
+.agent-live__graph,
+.agent-live__runs,
+.agent-stat,
+.agent-timeline,
+.agent-lists > section {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-surface);
+  background: var(--color-surface);
+  padding: var(--space-3);
+}
+
+/* The health card: the one word is the answer, so it is big and coloured. */
+.agent-health {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border-left: 6px solid var(--agent-tone);
+  margin: calc(-1 * var(--space-3));
+  padding: var(--space-3);
+  border-radius: var(--radius-surface);
+}
+.agent-health--ok {
+  --agent-tone: var(--color-success);
+}
+.agent-health--warn {
+  --agent-tone: var(--color-warning);
+}
+.agent-health--bad {
+  --agent-tone: var(--color-danger);
+}
+.agent-health p {
+  margin: 0;
+}
+.agent-health__state {
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--agent-tone);
+  line-height: 1.1;
+}
+.agent-health__meaning {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.agent-health__ping {
+  font-size: var(--font-size-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.agent-health__line {
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.agent-health__note {
+  font-size: var(--font-size-sm);
+  color: var(--color-warning);
+}
+.agent-health__rescued {
+  all: unset;
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  text-decoration: underline;
+}
+.agent-health__rescued--some {
+  color: var(--color-danger);
+  font-weight: 650;
+}
+.agent-health__rescued:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+}
+.agent-health__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.agent-health__reread {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* The ping-age graph. */
+.agent-graph__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.agent-graph__now {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.agent-graph__svg {
+  display: block;
+  width: 100%;
+  height: 7.5rem;
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-sm);
+}
+.agent-graph__line {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.agent-graph__limit {
+  stroke: var(--color-danger);
+  stroke-width: 1;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+.agent-graph__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.agent-graph__clipped {
+  color: var(--color-danger);
+}
+
+/* History. */
+.agent-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.agent-history__period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.agent-history__label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.agent-history__custom {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+.agent-history__error {
+  color: var(--color-danger);
+  margin: 0;
+}
+.agent-chip {
+  height: var(--control-height);
+  padding: 0 var(--control-padding-x);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.agent-chip[aria-pressed='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+.agent-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.agent-chip:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+}
+
+.agent-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+@media (max-width: 1023px) {
+  .agent-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.agent-stat p,
+.agent-stat h2 {
+  margin: 0;
+}
+.agent-stat__title {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.agent-stat__value {
+  font-size: var(--font-size-2xl);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.agent-stat--bad .agent-stat__value {
+  color: var(--color-danger);
+}
+.agent-stat__detail {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.agent-timeline__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-size: 11px;
+}
+.agent-timeline__lane,
+.agent-timeline__tick {
+  fill: var(--color-text-muted);
+}
+.agent-timeline__uncovered {
+  fill: var(--color-surface-raised);
+}
+.agent-timeline__gap {
+  fill: var(--color-text-muted);
+  opacity: 0.22;
+}
+.agent-timeline__health--ok {
+  fill: var(--color-success);
+}
+.agent-timeline__health--deaf,
+.agent-timeline__health--stopped {
+  fill: var(--color-danger);
+}
+.agent-timeline__health--disconnected,
+.agent-timeline__health--absent {
+  fill: var(--color-warning);
+}
+.agent-timeline__conn {
+  fill: var(--color-primary);
+  opacity: 0.55;
+}
+.agent-timeline__close {
+  stroke: var(--color-danger);
+  stroke-width: 2;
+}
+.agent-timeline__catchup {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+}
+.agent-timeline__msg {
+  cursor: pointer;
+  stroke: var(--color-surface);
+  stroke-width: 1;
+}
+.agent-timeline__msg--socket {
+  fill: var(--color-success);
+}
+.agent-timeline__msg--catchup {
+  fill: var(--color-warning);
+}
+.agent-timeline__msg--rescued {
+  fill: var(--color-danger);
+}
+.agent-timeline__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.agent-legend {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.agent-legend--socket {
+  background: var(--color-success);
+}
+.agent-legend--catchup {
+  background: var(--color-warning);
+}
+.agent-legend--rescued {
+  background: var(--color-danger);
+}
+.agent-legend--gap {
+  border-radius: 2px;
+  background: var(--color-text-muted);
+  opacity: 0.35;
+}
+.agent-timeline__note {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.agent-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+@media (max-width: 1023px) {
+  .agent-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.agent-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  max-height: 16rem;
+  overflow: auto;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.agent-list__when {
+  color: var(--color-text-muted);
+}
+.agent-list__strong {
+  font-weight: 650;
+  color: var(--color-danger);
+}
+
+.agent-folds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.agent-folds__events {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.agent-folds__events .tb-log__viewport {
+  height: 24rem;
+}
+@media (max-width: 1023px) {
+  .agent-folds__events {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.agent-folds__settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.agent-folds__settings > section {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.agent-fold__toggle {
+  all: unset;
+  cursor: pointer;
+  font-weight: 600;
+  padding: var(--space-2) 0;
+}
+.agent-fold__toggle:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+}
+
+.agent-graph__line--stale {
+  stroke: var(--color-danger);
+}
+.agent-graph__dot {
+  stroke: var(--color-primary);
+  stroke-width: 9;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.agent-graph__dot--stale {
+  stroke: var(--color-danger);
+}

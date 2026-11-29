@@ -53,3 +53,46 @@ export function judgeHealth(read: SnapshotRead, now: number, limits: HealthLimit
   }
   return { state: 'ok', reason: `정상 (ping ${secs(pingAgeMs)} 전)`, ...facts };
 }
+
+/**
+ * The core's `status().summary` (docs/spec.md §5.3): the judged state, since
+ * when, and the agent's inbox and turn. Pure, like the judgment.
+ *
+ * `sinceAt` is when the state began, as far as the snapshot can tell: `deaf`
+ * began `pingStaleSec` after the last ping, `stopped` `snapshotStaleSec`
+ * after the last snapshot. For the other states the snapshot cannot tell, so
+ * it is when this core first judged that state (`changedAt`).
+ */
+export function healthSummary(
+  read: SnapshotRead,
+  health: AgentHealth,
+  limits: HealthLimits,
+  changedAt: number,
+): Record<string, string | number | boolean | null> {
+  const snapshot =
+    read.ok && validateSnapshot(read.value).ok ? (read.value as StatusSnapshot) : null;
+  const socket = snapshot?.sections.socket;
+  const inbox = snapshot?.sections.inbox;
+  const turn = snapshot?.sections.turn;
+  const lastPingAt = socket ? (socket.lastPingAt ?? socket.connectedAt) : null;
+  const after = (iso: string | null | undefined, sec: number) =>
+    iso === null || iso === undefined ? null : new Date(Date.parse(iso) + sec * 1000).toISOString();
+  const since =
+    health.state === 'deaf'
+      ? after(lastPingAt, limits.pingStaleSec)
+      : health.state === 'stopped'
+        ? after(snapshot?.writtenAt, limits.snapshotStaleSec)
+        : null;
+  return {
+    health: health.state,
+    reason: health.reason,
+    sinceAt: since ?? new Date(changedAt).toISOString(),
+    conn: health.conn,
+    pingStaleSec: limits.pingStaleSec,
+    lastPingAt: lastPingAt ?? null,
+    inboxPending: inbox?.pending ?? null,
+    inboxOldestWaitingMs: inbox?.oldestWaitingMs ?? null,
+    turnConversation: turn?.conversation ?? null,
+    turnStartedAt: turn?.startedAt ?? null,
+  };
+}

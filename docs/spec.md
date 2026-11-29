@@ -6,6 +6,7 @@ Slack 에이전트(`slack-agent-org`)가 실행 중에 남기는 진단 기록�
 
 | 날짜       | 바뀐 절                                                                                                                                                                                                                                    | 영향받는 마일스톤 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| 2026-11-29 | M3b: 5.3 코어 상태 `summary`, 6.2 `agent.tail.started` 추가                                                                                                                                                                                | M3b               |
 | 2026-11-29 | `testbed-base` P6(M15–M20)·P5(M21–M23) 머지. 2절 샘플 코어 위치와 UI 시험 상태를 갱신                                                                                                                                                      | M3b               |
 | 2026-11-27 | 10.3 데이터와 표현, 10.4 조작, 10.5 배치는 안 C로 확정, 10.6 기본 배치와의 차이. 13절 3번(M3b 방식)을 2절로: P6를 기다림, 그동안 UI 시험은 실패한 채로 둠                                                                                  | M3a, M3b          |
 | 2026-11-27 | 2절 샘플 코어: 스모크 시나리오도 남김(공통 시험이 불러옴, 이 테스트베드에서는 SKIP). 9절·11절 M2: 오류 코드를 실제 공통 런타임에 맞춤(`VALIDATION_ERROR`, `set_config`의 `restart-required` 결과), 고정 데이터 위치 `fixtures/agent-data/` | M1, M2            |
@@ -94,6 +95,15 @@ Slack 에이전트(`slack-agent-org`)가 실행 중에 남기는 진단 기록�
 - 나이(age)는 테스트베드의 지금 시각 − 스냅샷의 시각입니다.
 - **잠자기 보정**: 테스트베드 자신의 폴링 간격이 `pollMs + 5000`ms보다 길었으면(이 맥도 잠들었다 깸) 그 회차는 판정하지 않고 다음 회차로 미룹니다. 깨어난 직후 제품이 스냅샷을 쓰기 전에 `stopped`로 튀지 않게 하기 위함입니다.
 - 상태가 바뀔 때만 `agent.health.changed`를 냅니다(시작 후 첫 판정도 `from: null`로 냄).
+- 코어 상태의 `summary`(`status().summary`, 매 판정마다 갱신): 대시보드의 수신 상태 카드가 이것을 읽습니다.
+
+  | 키                                     | 값                                                                                                                                                                                          |
+  | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `health`, `reason`                     | 판정한 상태와 이유                                                                                                                                                                          |
+  | `sinceAt`                              | 그 상태가 시작된 시각(UTC ISO). `deaf`는 마지막 ping(없으면 `connectedAt`) + `pingStaleSec`, `stopped`는 `writtenAt` + `snapshotStaleSec`. 그 밖의 상태는 이 코어가 처음 그렇게 판정한 시각 |
+  | `conn`, `lastPingAt`, `pingStaleSec`   | 스냅샷의 연결 번호와 마지막 ping(없으면 `connectedAt`), 없으면 `null`. 판정에 쓴 문턱                                                                                                       |
+  | `inboxPending`, `inboxOldestWaitingMs` | 스냅샷 `inbox`의 `pending`, `oldestWaitingMs`, 없으면 `null`                                                                                                                                |
+  | `turnConversation`, `turnStartedAt`    | 스냅샷 `turn`의 `conversation`, `startedAt`, 없으면 `null`                                                                                                                                  |
 
 ### 5.4 경계와 실패
 
@@ -140,12 +150,13 @@ Slack 에이전트(`slack-agent-org`)가 실행 중에 남기는 진단 기록�
 
 ### 6.2 이 테스트베드가 만드는 이벤트
 
-| kind                      | level                                                           | 언제                                 | summary 형식                                                      | payload                                                                      |
-| ------------------------- | --------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `agent.health.changed`    | `ok` info, `disconnected`·`absent` warn, `deaf`·`stopped` error | 건강 상태가 바뀔 때(5.3)             | `수신 상태 {from ?? '처음'} → {to}: {reason}`                     | `{ from, to, reason, snapshotAgeMs, pingAgeMs, conn, boot }` (모르면 `null`) |
-| `agent.record.invalid`    | warn                                                            | 해석할 수 없는 줄(4절, 5.4)          | `읽을 수 없는 기록 {file}:{line} — {problem}`                     | `{ file, line, problem, preview }` (`preview`는 앞 200자)                    |
-| `agent.contract.mismatch` | error                                                           | 기록의 `v`가 고정한 계약 버전과 다름 | `진단 계약 버전이 다름: 파일 v{found}, 이 테스트베드 v{expected}` | `{ file, found, expected }`                                                  |
-| `agent.source.unreadable` | warn                                                            | `dataDir`를 읽을 수 없음(5.4)        | `진단 폴더를 읽을 수 없음: {error}`                               | `{ dataDir, error }`                                                         |
+| kind                      | level                                                           | 언제                                                                        | summary 형식                                                                       | payload                                                                      |
+| ------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `agent.health.changed`    | `ok` info, `disconnected`·`absent` warn, `deaf`·`stopped` error | 건강 상태가 바뀔 때(5.3)                                                    | `수신 상태 {from ?? '처음'} → {to}: {reason}`                                      | `{ from, to, reason, snapshotAgeMs, pingAgeMs, conn, boot }` (모르면 `null`) |
+| `agent.record.invalid`    | warn                                                            | 해석할 수 없는 줄(4절, 5.4)                                                 | `읽을 수 없는 기록 {file}:{line} — {problem}`                                      | `{ file, line, problem, preview }` (`preview`는 앞 200자)                    |
+| `agent.contract.mismatch` | error                                                           | 기록의 `v`가 고정한 계약 버전과 다름                                        | `진단 계약 버전이 다름: 파일 v{found}, 이 테스트베드 v{expected}`                  | `{ file, found, expected }`                                                  |
+| `agent.source.unreadable` | warn                                                            | `dataDir`를 읽을 수 없음(5.4)                                               | `진단 폴더를 읽을 수 없음: {error}`                                                | `{ dataDir, error }`                                                         |
+| `agent.tail.started`      | info                                                            | 읽기를 (다시) 시작할 때: `start`, `reset`(5.1). 이 뒤로 지난 기록이 다시 옴 | `진단 기록 읽기 시작 ({cause}), 지난 {backfillMinutes}분부터` / `… 지난 기록 없이` | `{ dataDir, backfillFrom, cause }` (`backfillFrom`: UTC ISO 또는 `null`)     |
 
 `reason` 문장 예: `마지막 ping 31.2s 전`, `스냅샷 42.0s 전`, `status.json 없음`, `소켓 live=false`, `정상 (ping 3.1s 전)`.
 
@@ -273,6 +284,8 @@ Slack 에이전트(`slack-agent-org`)가 실행 중에 남기는 진단 기록�
 | 1024px 미만 오버레이                | 한 열로 쌓음                                                                                                                     | 휴대폰으로 상태만 볼 때도 수신 상태가 맨 위 |
 
 - 고유 화면의 testid 접두사는 `TESTID.agent.*`입니다.
+- 구현(M3b): 두 보기는 고를 때 그립니다. 접힌 공통 영역(에이전트 타임라인, 설정·코어, 연결)은 보기와 따로 늘 그려 두고 "실시간"에서는 숨깁니다. 그래서 보기를 오가도 설정 편집 중인 입력이 남습니다. "이벤트 로그 전체"는 펼 때 그립니다(숨긴 채 그린 이벤트 로그는 펼쳐도 최신 행으로 내려가지 않음. `testbed-base`에 제안). 필터는 주소에 남습니다.
+- 시간축의 상태 띠에서 지금 상태는 코어 `summary.sinceAt`(5.3)부터 그립니다. 코어가 시작·리셋하면 지난 기록을 다시 읽으므로, 시간축은 마지막 `agent.tail.started` 뒤의 이벤트만 씁니다.
 
 ## 11. 마일스톤과 수용 기준
 

@@ -1,13 +1,9 @@
 /**
- * This testbed's dashboard layout (docs/testbed/dashboard.md §0). The file
- * is the testbed's: the common runtime creates it once and never edits it.
- *
- * To change the layout, follow docs/testbed/ui-design.md (scenes first), then
- * export your own `DashboardLayout` here — e.g. a module under
- * `src/client/testbed/cores/` that draws the shared widgets in another
- * arrangement, or one that wraps `defaultLayout`.
+ * This testbed's dashboard layout (docs/testbed/dashboard.md §0): 안 C of
+ * docs/spec.md §10.5 — "실시간" / "지난 기록", two views in the frame.
+ * Built only from the public widgets (src/client/testbed/widgets.ts).
  */
 import type { DashboardLayout } from '../registry';
-import { defaultLayout } from '../widgets';
+import { AgentDashboard } from './agent/dashboard';
 
-export const layout: DashboardLayout = defaultLayout;
+export const layout: DashboardLayout = { id: 'agent', Dashboard: AgentDashboard };

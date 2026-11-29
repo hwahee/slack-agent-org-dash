@@ -18,7 +18,7 @@ import { DIAG_VERSION } from 'slack-agent-org/src/diag/events';
 import type { CoreContext, CoreDefinition, CoreInstance } from '../../core';
 import { agentConfigValidator, agentDefaultConfig, type AgentConfig } from './config';
 import { describeRecord } from './describe';
-import { judgeHealth } from './health';
+import { healthSummary, judgeHealth } from './health';
 import { scanHistory, scanInput, scanOutput, type ScanOutput } from './scan';
 import { DiagSource } from './source';
 import { Tailer, type TailItem } from './tailer';
@@ -41,6 +41,8 @@ export class AgentCore implements CoreInstance {
   private running = false;
   private lastTick: number | undefined;
   private health: AgentHealth | null = null;
+  private summary: Record<string, string | number | boolean | null> | undefined;
+  private healthChangedAt = 0;
   private startedDataDir: string | undefined;
   private unreadableShown = false;
   private counters = { recordsRead: 0, invalidRecords: 0, rescuedMessages: 0, socketCloses: 0 };
@@ -64,7 +66,9 @@ export class AgentCore implements CoreInstance {
     const { dataDir } = this.ctx.config();
     this.startedDataDir = dataDir;
     this.source = new DiagSource(dataDir);
-    this.tailer = new Tailer(this.source, { backfillFrom: this.backfillFrom(Date.now()) });
+    const backfillFrom = this.backfillFrom(Date.now());
+    this.tailer = new Tailer(this.source, { backfillFrom });
+    this.tailStarted('start', backfillFrom);
     this.running = true;
     this.lastTick = undefined;
     await this.tick();
@@ -79,12 +83,35 @@ export class AgentCore implements CoreInstance {
   }
 
   reset(): Promise<void> {
-    this.tailer?.reset(this.backfillFrom(Date.now()));
+    const backfillFrom = this.backfillFrom(Date.now());
+    this.tailer?.reset(backfillFrom);
+    if (this.tailer) this.tailStarted('reset', backfillFrom);
     this.counters = { recordsRead: 0, invalidRecords: 0, rescuedMessages: 0, socketCloses: 0 };
     this.health = null;
+    this.summary = undefined;
     this.unreadableShown = false;
     this.lastTick = undefined;
     return Promise.resolve();
+  }
+
+  /** Marks where a read begins: the timeline keeps only what came after it (§6.2). */
+  private tailStarted(cause: 'start' | 'reset', backfillFrom: number | null): void {
+    const { dataDir, backfillMinutes } = this.ctx.config();
+    this.emit(
+      'agent.tail.started',
+      {
+        dataDir,
+        backfillFrom: backfillFrom === null ? null : new Date(backfillFrom).toISOString(),
+        cause,
+      },
+      {
+        level: 'info',
+        summary:
+          backfillFrom === null
+            ? `진단 기록 읽기 시작 (${cause}), 지난 기록 없이`
+            : `진단 기록 읽기 시작 (${cause}), 지난 ${backfillMinutes}분부터`,
+      },
+    );
   }
 
   /** A new data folder needs a new start; the rest is read live from the config. */
@@ -106,6 +133,7 @@ export class AgentCore implements CoreInstance {
         pingAgeSec: sec(health?.pingAgeMs),
         snapshotAgeSec: sec(health?.snapshotAgeMs),
       },
+      ...(this.summary === undefined ? {} : { summary: this.summary }),
     };
   }
 
@@ -184,9 +212,14 @@ export class AgentCore implements CoreInstance {
     }
 
     if (late || !this.running) return; // judge on the next poll, after the agent wrote again
-    const next = judgeHealth(await source.status(), Date.now(), { pingStaleSec, snapshotStaleSec });
+    const read = await source.status();
+    const limits = { pingStaleSec, snapshotStaleSec };
+    const judgedAt = Date.now();
+    const next = judgeHealth(read, judgedAt, limits);
     const previous = this.health;
     this.health = next;
+    if (previous?.state !== next.state) this.healthChangedAt = judgedAt;
+    this.summary = healthSummary(read, next, limits, this.healthChangedAt);
     if (previous?.state === next.state) return;
     this.emit(
       'agent.health.changed',

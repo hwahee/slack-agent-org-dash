@@ -29,6 +29,7 @@ import { createMemoryRunStore } from '../../runs/memory-store';
 import { RunManager } from '../../runs/runs';
 import { waitForEvent } from '../../testing';
 import { agentCore, type AgentCore } from '.';
+import { healthSummary, judgeHealth } from './health';
 import { MAX_READ_BYTES } from './tailer';
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -567,6 +568,57 @@ describe('agent core — receive health', () => {
       conn: 1,
       boot: 'b-test0001',
     });
+  });
+
+  test('every (re)read starts with agent.tail.started: start, then reset', async () => {
+    const agent = await agentFolder();
+    const { events, host } = await boot(agent.dataDir, { AGENT_BACKFILL_MINUTES: '30' });
+    await host.reset('agent');
+    const started = events('agent.tail.started');
+    expect(started.map((e) => payload<{ cause: string }>(e).cause)).toEqual(['start', 'reset']);
+    expect(started[0]?.summary).toBe('진단 기록 읽기 시작 (start), 지난 30분부터');
+    expect(payload<{ dataDir: string }>(started[0]).dataDir).toBe(agent.dataDir);
+  });
+
+  test('status summary: the state, since when it began, the inbox and the turn', async () => {
+    const agent = await agentFolder();
+    const lastPing = ago(40_000);
+    await agent.snapshot({ lastPingAt: lastPing, conn: 5 });
+    const { core } = await boot(agent.dataDir);
+    const summary = core.status().summary;
+    expect(summary).toMatchObject({ health: 'deaf', conn: 5, lastPingAt: lastPing });
+    // deaf began pingStaleSec (30) after the last ping, not when this core first looked
+    expect(summary?.sinceAt).toBe(new Date(Date.parse(lastPing) + 30_000).toISOString());
+
+    const limits = { pingStaleSec: 30, snapshotStaleSec: 20 };
+    const value = {
+      v: 1,
+      writtenAt: new Date().toISOString(),
+      mono: 1,
+      boot: 'b-test0001',
+      pid: 1,
+      sections: {
+        socket: { ...SOCKET, lastPingAt: new Date().toISOString() },
+        inbox: { pending: 2, unseen: 1, oldestWaitingMs: 4_000 },
+        turn: { conversation: 'D1', startedAt: ago(3_000), suspended: 0, failingTurns: 0 },
+      },
+      clock: { lastGapAt: null },
+      diag: { records: 0, writeErrors: 0 },
+    };
+    const read = { ok: true as const, value };
+    const changedAt = Date.now() - 5_000;
+    const ok = healthSummary(read, judgeHealth(read, Date.now(), limits), limits, changedAt);
+    expect(ok).toMatchObject({
+      health: 'ok',
+      sinceAt: new Date(changedAt).toISOString(),
+      inboxPending: 2,
+      inboxOldestWaitingMs: 4_000,
+      turnConversation: 'D1',
+    });
+    const absent = { ok: false as const, why: 'no status.json' };
+    expect(
+      healthSummary(absent, judgeHealth(absent, Date.now(), limits), limits, changedAt),
+    ).toMatchObject({ health: 'absent', inboxPending: null, lastPingAt: null });
   });
 
   test('a poll that came late (this machine slept too) is not judged', async () => {

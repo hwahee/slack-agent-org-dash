@@ -8,18 +8,20 @@ import type { TestbedEvent } from '@shared/testbed/events';
 
 import { layout } from '../cores/layout';
 import { SelectListeners } from '../views/select-listeners';
+import { defaultLayout } from './default-layout';
 import { searchWithView, viewFromSearch } from './layout-view';
 
 const VIEWS = ['live', 'history'] as const;
 
 describe('layout', () => {
-  // slack-agent-org-dash: this testbed owns its layout (cores/layout.tsx, id
-  // 'agent'), so the repository's layout is not 'default' here. Until
-  // testbed-base settles it (hwahee/testbed-base#30 item 1), check the layout
-  // this repository ships; the default layout's own shape is unchanged.
-  test("this repository's layout is the testbed's own one", () => {
-    expect(layout.id).toBe('agent');
-    expect(layout.footer).toBeUndefined();
+  test('the default layout: id default, the shared footer kept', () => {
+    expect(defaultLayout.id).toBe('default');
+    expect(defaultLayout.footer).toBeUndefined();
+  });
+
+  // The testbed's own layout (cores/layout.tsx) may be any layout: only that it has a name.
+  test("the testbed's layout has an id", () => {
+    expect(layout.id).toMatch(/\S/);
   });
 });
 

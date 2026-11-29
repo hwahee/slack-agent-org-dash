@@ -268,22 +268,35 @@ export function EventLog({ fixed, state = 'url', title }: EventLogProps = {}) {
   const [height, setHeight] = useState(480);
   const [following, setFollowing] = useState(true);
   const [seen, setSeen] = useState(0);
+  // Whether the log is laid out at all: a log drawn hidden (a folded region,
+  // another view: `display: none`) has no height and cannot scroll.
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setHeight(element.clientHeight));
+    const observer = new ResizeObserver(() => {
+      setHeight(element.clientHeight);
+      setShown(element.clientHeight > 0);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
-  // Following: stay at the bottom as rows come in. If the person scrolled up
-  // since the last automatic scroll (and the scroll event has not landed yet),
-  // stop following instead of pulling them back down.
+  // Following: stay at the bottom as rows come in, and when the log comes into
+  // sight (hidden, it could not scroll; hidden again, the browser put it back
+  // at the top). If the person scrolled up since the last automatic scroll
+  // (and the scroll event has not landed yet), stop following instead of
+  // pulling them back down.
   const autoTop = useRef<number | null>(null);
   useLayoutEffect(() => {
     const element = viewport.current;
     if (!following || !element) return;
+    if (element.clientHeight === 0) {
+      // Hidden: nothing to scroll now; coming back is not the person scrolling up.
+      autoTop.current = null;
+      return;
+    }
     if (autoTop.current !== null && element.scrollTop < autoTop.current - ROW_HEIGHT / 2) {
       setFollowing(false);
       setSeen(rows.length);
@@ -291,7 +304,16 @@ export function EventLog({ fixed, state = 'url', title }: EventLogProps = {}) {
     }
     element.scrollTop = element.scrollHeight;
     autoTop.current = element.scrollTop;
-  }, [following, rows.length]);
+  }, [following, rows.length, shown]);
+
+  // Not following and back in sight: put the viewport back where the person
+  // left it (the browser moved it to the top while it was hidden).
+  const leftAt = useRef(0);
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!shown || following || !element) return;
+    if (element.scrollTop !== leftAt.current) element.scrollTop = leftAt.current;
+  }, [shown, following]);
 
   const range = visibleRange({
     scrollTop,
@@ -361,6 +383,7 @@ export function EventLog({ fixed, state = 'url', title }: EventLogProps = {}) {
           onScroll={(event) => {
             const element = event.currentTarget;
             setScrollTop(element.scrollTop);
+            if (element.clientHeight > 0) leftAt.current = element.scrollTop;
             const bottom = atBottom({
               scrollTop: element.scrollTop,
               viewportHeight: element.clientHeight,

@@ -70,6 +70,18 @@ const observerAlt = await startVariant({
   FIXTURE_CORES: 'observer',
   OBSERVER_TICK_MS: '300',
 });
+// Remote workers (fake ones, no Python): one instance for the worker test,
+// one whose worker core never gets a worker for the contract tests.
+const worker = await startVariant({
+  FIXTURE_LAYOUT: 'default',
+  FIXTURE_CORES: 'worker',
+  FAKE_REMOTE_REPLICAS: '2',
+});
+const workerIdle = await startVariant({
+  FIXTURE_LAYOUT: 'default',
+  FIXTURE_CORES: 'worker',
+  FAKE_REMOTE_REPLICAS: '2',
+});
 const missing = missingPython();
 const python =
   missing === undefined
@@ -86,6 +98,8 @@ const child = Bun.spawn(
       TESTBED_UI_ALT_URL: alt.url,
       TESTBED_UI_OBSERVER_URL: observer.url,
       TESTBED_UI_OBSERVER_ALT_URL: observerAlt.url,
+      TESTBED_UI_WORKER_URL: worker.url,
+      TESTBED_UI_WORKER_IDLE_URL: workerIdle.url,
       ...(python === undefined ? {} : { TESTBED_UI_PY_URL: python.url }),
       ...(missing === undefined ? {} : { TESTBED_UI_PYTHON_MISSING: missing }),
     },

@@ -124,6 +124,9 @@ export const NO_SAMPLE_CORE =
 
 interface ManifestCore {
   id: string;
+  state: string;
+  transport?: 'stdio' | 'worker';
+  configSchema: Record<string, unknown>;
   faults: string[];
   actions: { name: string; mutating: boolean; surfaces: string[] }[];
 }
@@ -143,9 +146,12 @@ export async function resetTestbed(): Promise<void> {
   await fetch(`${BASE}/testbed/internal/release`, { method: 'POST' });
   await api('POST', '/runs/current/end');
   for (const core of await manifestCores()) {
-    await api('PATCH', `/cores/${core.id}/config`, {
-      body: { eventLevel: 'info', ...(core.faults.length > 0 ? { faults: [] } : {}) },
-    });
+    // A worker core before its first worker has no config to patch yet.
+    if (Object.keys(core.configSchema).length > 0) {
+      await api('PATCH', `/cores/${core.id}/config`, {
+        body: { eventLevel: 'info', ...(core.faults.length > 0 ? { faults: [] } : {}) },
+      });
+    }
     await api('POST', `/cores/${core.id}/start`);
   }
   if (!(await hasCore('sample'))) return;

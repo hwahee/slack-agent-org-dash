@@ -16,6 +16,7 @@ import { Alert } from '../../ui/alert';
 import { TextArea } from '../../ui/text-area';
 import { CLIENT_CORES } from '../cores';
 import type { ClientCoreModule } from '../registry';
+import { useTestbedManifest } from '../store/hooks';
 import { errorLines, errorMessage, jsonErrorText } from './errors';
 import { LockAwareEditor } from './lock-aware-editor';
 import { OperateButton } from './operate-button';
@@ -45,6 +46,10 @@ export function ConfigEditor({
     queryFn: () => testbedApi.config(core),
   });
   const Form = module?.configForm;
+  const described = useTestbedManifest().data?.cores.find((entry) => entry.id === core);
+  // A worker core before its first worker: no schema to edit yet (protocol §7.2).
+  const waitingForWorker =
+    described?.transport === 'worker' && Object.keys(described.configSchema).length === 0;
   const [problems, setProblems] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
   const [restart, setRestart] = useState(false);
@@ -135,6 +140,14 @@ export function ConfigEditor({
       )}
     </>
   );
+
+  if (waitingForWorker) {
+    return (
+      <p className="muted" data-testid={TESTID.testbed.configEditor.waitingForWorker(core)}>
+        {t('testbed.config.waitingForWorker')}
+      </p>
+    );
+  }
 
   if (Form) {
     const value = formEditor.value;

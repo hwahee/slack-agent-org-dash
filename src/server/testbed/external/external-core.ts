@@ -16,6 +16,7 @@ import type {
 } from '@shared/testbed/core';
 import type { Actor, Caller, EventLevel } from '@shared/testbed/events';
 import { faultRulesIssues, type FaultRule } from '@shared/testbed/faults';
+import type { UtcIsoString } from '@shared/time';
 import { ValidationError, type ValidationIssue } from '@shared/validation';
 
 import { NotFoundError } from '../../lib/errors';
@@ -109,6 +110,8 @@ interface Replica {
   worker?: WorkerInfo;
   /** Runs out `workerGraceMs` after a disconnect (worker transport). */
   graceTimer?: ReturnType<typeof setTimeout>;
+  /** When the worker on this slot connected, or since when the slot has had none (worker transport). */
+  workerSince: number;
   /** The process got `initialize` and `applyConfig` right. */
   ready: boolean;
   /** The glue asked it to end (shutdown, kill) — its exit is expected. */
@@ -341,7 +344,20 @@ export class ExternalCore {
       counters: { ...replica.counters },
       ...(replica.summary === undefined ? {} : { summary: { ...replica.summary } }),
       endpoints: replica.endpoints.map((endpoint) => ({ ...endpoint })),
+      ...this.workerOf(replica),
     };
+  }
+
+  /** A worker slot: the worker on it, or since when it has waited for one. */
+  private workerOf(replica: Replica): Pick<ReplicaStatus, 'worker' | 'waitingSince'> {
+    if (this.transport !== 'worker') return {};
+    const since = new Date(replica.workerSince).toISOString() as UtcIsoString;
+    const rpc = replica.rpc;
+    if (rpc instanceof WorkerRpc && !rpc.exited) {
+      const { name, host, remoteAddress } = rpc.worker;
+      return { worker: { name, host, remoteAddress, connectedAt: since } };
+    }
+    return { waitingSince: since };
   }
 
   getConfig(): BaseCoreConfig & GlueConfig {
@@ -556,6 +572,7 @@ export class ExternalCore {
       misses: 0,
       restarts: 0,
       resume: false,
+      workerSince: Date.now(),
     };
   }
 
@@ -773,6 +790,7 @@ export class ExternalCore {
     this.resetReplica(slot);
     slot.rpc = rpc;
     slot.worker = worker;
+    slot.workerSince = Date.now();
     delete slot.pid;
     this.deps.bus.emit({
       core: this.id,
@@ -825,6 +843,7 @@ export class ExternalCore {
     clearTimeout(replica.refreshTimer);
     replica.refreshTimer = undefined;
     replica.ready = false;
+    replica.workerSince = Date.now();
     if (replica.ending || !this.replicas.includes(replica)) return;
     const { worker } = rpc;
     this.deps.bus.emit({

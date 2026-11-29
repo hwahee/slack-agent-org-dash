@@ -74,11 +74,13 @@
 | `testbed.connection.endpoint.<core>.<name>` / `testbed.connection.copy-endpoint.<core>.<name>` | 데이터면 주소와 복사                                                                                                                            |
 | `testbed.connection.mcp-url`                                                                   | 제어면 MCP URL(복사는 `.mcp.json` 조각으로)                                                                                                     |
 | `testbed.connection.copy-mcp-json` / `.copy-claude-md`                                         | `.mcp.json` 조각, CLAUDE.md 스니펫 복사                                                                                                         |
+| `testbed.connection.worker-url` / `.copy-worker-command`                                       | 워커 주소(`ws(s)://…/testbed/workers`)와 워커 실행 명령 복사(워커 코어가 있을 때만)                                                             |
 | `testbed.tabs.tab.<id>` / `testbed.tabs.panel`                                                 | 주 영역 탭(`aria-selected`)과 내용                                                                                                              |
 | `testbed.core-column` / `testbed.core-card.<id>`                                               | 코어 열과 코어 카드                                                                                                                             |
 | `testbed.core-card.replicas.<id>`                                                              | 외부 코어의 복제 표                                                                                                                             |
 | `testbed.core-card.replica.<id>.<replicaId>`                                                   | 복제 한 행(`data-state`, `data-restarts`). 행의 id 버튼(`aria-expanded`)이 로그를 엶                                                            |
 | `testbed.core-card.replica-log.<id>.<replicaId>`                                               | 그 복제의 stderr 최근 50줄(행을 펼쳤을 때만)                                                                                                    |
+| `testbed.core-card.replica-worker.<id>.<replicaId>`                                            | 워커 코어 자리의 워커 칸(`data-worker`: 워커 이름, 없으면 "워커를 기다리는 중 · mm:ss"). 표에는 `data-transport="worker"`                       |
 | `testbed.action.target.<core>.<name>`                                                          | 외부 코어 액션의 대상 선택(`''` = 전체 복제, `r0`, `r1` …). 결과는 `testbed.action.result.<core>.<name>` 안에 복제마다 `[data-replica="r0"]` 칸 |
 | `testbed.detail` / `.payload`                                                                  | 상세 패널과 payload 트리                                                                                                                        |
 | `testbed.detail.group` / `testbed.detail.group-item.<eventId>`                                 | 같은 correlationId 묶음과 그 항목                                                                                                               |
@@ -90,6 +92,7 @@
 | `testbed.event-log.count` / `.omitted`                                                         | 보이는 건수, 표본화로 생략된 건수                                                                                                               |
 | `testbed.event-log.empty`                                                                      | 보일 행이 없을 때의 안내(이벤트 없음 / 조건에 맞는 이벤트 없음)                                                                                 |
 | `testbed.stats` / `.sparkline` / `.latency`                                                    | 통계 탭, 초당 이벤트 수 캔버스, 지연 표                                                                                                         |
+| `testbed.stats.by-replica` / `testbed.stats.by-replica.<core>.<replicaId>`                     | 복제별로 보기 토글(`aria-pressed`, `replica`가 있는 이벤트가 있을 때만)과 켰을 때 복제마다의 표                                                 |
 | `testbed.runs.open` / `.start` / `.end`                                                        | 열린 Run, Run 시작·종료 버튼                                                                                                                    |
 | `testbed.runs.label` / `.seed` / `.end-active`                                                 | 시작 폼 입력(`.end-active`는 열린 Run이 있을 때만)                                                                                              |
 | `testbed.runs.item.<runId>` / `.summary` / `.export`                                           | 지난 Run, 고른 Run의 요약과 내보내기 링크                                                                                                       |
@@ -196,7 +199,7 @@ export interface LayoutAdapter {
 | ---------------- | ------------------------------------------------------------------------------------------------- |
 | `connection`     | 연결 정보(제어면 MCP URL, 코어의 데이터면 주소)                                                   |
 | `core`           | 코어 조작(상태, start/stop/reset, 카운터·`summary`, 복제 표)                                      |
-| `config`         | 그 코어의 설정 편집                                                                               |
+| `config`         | 그 코어의 설정 편집(워커가 아직 붙지 않은 워커 코어는 편집기 대신 그 문장)                        |
 | `faults`         | 그 코어의 결함 규칙(매니페스트에 결함 종류가 있는 코어만)                                         |
 | `action`         | 그 액션의 폼(UI에 노출된 액션만)                                                                  |
 | `runs`           | Run 시작·종료(지난 Run 목록은 배치에 따라 없을 수 있음)                                           |

@@ -126,13 +126,15 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
 - 설정은 `playwright.config.ts`, 실행 스크립트는 `scripts/test-ui.ts`. 시험 파일 이름은 `.e2e.ts`라 `bun test` 대상이 아닙니다. `@playwright/test`는 개발 의존성이고 Chromium만 씁니다.
 - `bun run test:ui`는 아래 인스턴스를 빈 포트에 띄우고(`TESTBED_RUN_STORE=memory`, 코어 포트 `0`), 주소를 환경 변수로 넘겨 `playwright test`를 돌린 뒤 종료합니다. 뒤에 붙인 인자는 Playwright로 넘어갑니다(예: `bun run test:ui -- --project contract`, `bun run test:ui -g "lease"`). 서버를 띄우지 못하면 종료 코드 2입니다.
 
-  | 인스턴스      | 서버                                                                  | 코어                              | 배치         | 주소 변수                     | 프로젝트                                         |
-  | ------------- | --------------------------------------------------------------------- | --------------------------------- | ------------ | ----------------------------- | ------------------------------------------------ |
-  | `main`        | `src/server/testbed/smoke/server.ts` + `e2e/testbed.ts`               | 이 레포의 `CORES`                 | 이 레포의 것 | `TESTBED_UI_URL`              | `contract`, `default-layout`, `sample`, `scenes` |
-  | `observer`    | `e2e/fixtures/server.ts`(`FIXTURE_CORES=observer`)                    | 관찰 코어(`OBSERVER_TICK_MS=300`) | 기본 배치    | `TESTBED_UI_OBSERVER_URL`     | `contract-observer`                              |
-  | `observerAlt` | `e2e/fixtures/server.ts`(`observer`, `FIXTURE_LAYOUT=alt`)            | 관찰 코어                         | 시험용 배치  | `TESTBED_UI_OBSERVER_ALT_URL` | `contract-observer-alt`                          |
-  | `alt`         | `e2e/fixtures/server.ts`(`FIXTURE_LAYOUT=alt`)                        | 샘플 코어                         | 시험용 배치  | `TESTBED_UI_ALT_URL`          | `contract-alt`, `alt-layout`                     |
-  | (`py`)        | `smoke/server.ts`(`TESTBED_EXAMPLE_CORES=py-echo PY_ECHO_REPLICAS=2`) | 샘플 코어 + `py-echo` 복제 2      | 기본 배치    | `TESTBED_UI_PY_URL`           | `external`                                       |
+  | 인스턴스      | 서버                                                                       | 코어                                        | 배치         | 주소 변수                     | 프로젝트                                         |
+  | ------------- | -------------------------------------------------------------------------- | ------------------------------------------- | ------------ | ----------------------------- | ------------------------------------------------ |
+  | `main`        | `src/server/testbed/smoke/server.ts` + `e2e/testbed.ts`                    | 이 레포의 `CORES`                           | 이 레포의 것 | `TESTBED_UI_URL`              | `contract`, `default-layout`, `sample`, `scenes` |
+  | `observer`    | `e2e/fixtures/server.ts`(`FIXTURE_CORES=observer`)                         | 관찰 코어(`OBSERVER_TICK_MS=300`)           | 기본 배치    | `TESTBED_UI_OBSERVER_URL`     | `contract-observer`                              |
+  | `observerAlt` | `e2e/fixtures/server.ts`(`observer`, `FIXTURE_LAYOUT=alt`)                 | 관찰 코어                                   | 시험용 배치  | `TESTBED_UI_OBSERVER_ALT_URL` | `contract-observer-alt`                          |
+  | `alt`         | `e2e/fixtures/server.ts`(`FIXTURE_LAYOUT=alt`)                             | 샘플 코어                                   | 시험용 배치  | `TESTBED_UI_ALT_URL`          | `contract-alt`, `alt-layout`                     |
+  | `worker`      | `e2e/fixtures/server.ts`(`FIXTURE_CORES=worker`, `FAKE_REMOTE_REPLICAS=2`) | 샘플 코어 + 워커 코어 `fake-remote`(자리 2) | 기본 배치    | `TESTBED_UI_WORKER_URL`       | `external`(`worker.e2e.ts`)                      |
+  | `workerIdle`  | `worker`와 같음(워커가 붙지 않음)                                          | 샘플 코어 + `fake-remote`(빈 자리 2)        | 기본 배치    | `TESTBED_UI_WORKER_IDLE_URL`  | `contract-worker`                                |
+  | (`py`)        | `smoke/server.ts`(`TESTBED_EXAMPLE_CORES=py-echo PY_ECHO_REPLICAS=2`)      | 샘플 코어 + `py-echo` 복제 2                | 기본 배치    | `TESTBED_UI_PY_URL`           | `external`                                       |
 
   테스트베드 레포에서는 `main`이 그 테스트베드의 코어·배치·어댑터라 계약 시험이 그 테스트베드에서 그대로 돕니다. 나머지는 공통 런타임의 자기 확인이라 다운스트림에서도 돌지만 테스트베드 코어와 무관합니다.
 
@@ -146,15 +148,15 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
 
 ### 5.2 시험의 위치와 소유
 
-| 위치                               | 소유        | 프로젝트                                                                 | 내용                                                                                                    |
-| ---------------------------------- | ----------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `e2e/contract/*.e2e.ts`            | 공통 런타임 | `contract`, `contract-observer`, `contract-observer-alt`, `contract-alt` | 계약 시험 0–10(§5.3). 배치를 모르고 어댑터로 찾아감                                                     |
-| `e2e/sample/*.e2e.ts`              | 공통 런타임 | `sample`                                                                 | 샘플 코어의 동작(TCP echo → 로그, `broadcast` 수신, `disconnect`와 `testbed.fault.injected`, 검증 문장) |
-| `e2e/external/*.e2e.ts`            | 공통 런타임 | `external`                                                               | 외부 코어(복제 표, 재시작, 복제 로그, 액션 대상 선택)                                                   |
-| `e2e/default-layout/*.e2e.ts`      | 공통 런타임 | `default-layout`(그리고 `contract-alt`에서 건너뜀을 보임)                | 기본 배치: 탭과 `?tab=`, 필터가 주소에 남음, 1024px 이상 세 열, 1024px 미만 사이드바와 상세 바텀시트    |
-| `e2e/fixtures/alt-layout/*.e2e.ts` | 공통 런타임 | `alt-layout`                                                             | 시험용 배치(공통 위젯), `collectLockViolations`의 위반 보고, 장면 헬퍼                                  |
-| `e2e/scenes/*.e2e.ts`              | 테스트베드  | `scenes`                                                                 | 장면 시험(§5.5). 이 저장소는 `README.md`만 둠. 비어 있어도 실패하지 않음(`--pass-with-no-tests`)        |
-| `e2e/layout/adapter.ts`            | 테스트베드  | —                                                                        | `main`에 쓰는 어댑터. 기본은 `export { defaultAdapter as adapter } from './default-adapter';` 한 줄     |
+| 위치                               | 소유        | 프로젝트                                                                                    | 내용                                                                                                                                                                                                                   |
+| ---------------------------------- | ----------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e/contract/*.e2e.ts`            | 공통 런타임 | `contract`, `contract-observer`, `contract-observer-alt`, `contract-alt`, `contract-worker` | 계약 시험 0–10(§5.3). 배치를 모르고 어댑터로 찾아감                                                                                                                                                                    |
+| `e2e/sample/*.e2e.ts`              | 공통 런타임 | `sample`                                                                                    | 샘플 코어의 동작(TCP echo → 로그, `broadcast` 수신, `disconnect`와 `testbed.fault.injected`, 검증 문장)                                                                                                                |
+| `e2e/external/*.e2e.ts`            | 공통 런타임 | `external`                                                                                  | 외부 코어(복제 표, 재시작, 복제 로그, 액션 대상 선택. `py` 인스턴스)와 원격 워커(`worker.e2e.ts`, `worker` 인스턴스, 가짜 워커라 Python 없이 돎: 복제 표의 워커, 끊김과 다시 붙음, 워커 주소 복사, 통계의 복제별 보기) |
+| `e2e/default-layout/*.e2e.ts`      | 공통 런타임 | `default-layout`(그리고 `contract-alt`에서 건너뜀을 보임)                                   | 기본 배치: 탭과 `?tab=`, 필터가 주소에 남음, 1024px 이상 세 열, 1024px 미만 사이드바와 상세 바텀시트                                                                                                                   |
+| `e2e/fixtures/alt-layout/*.e2e.ts` | 공통 런타임 | `alt-layout`                                                                                | 시험용 배치(공통 위젯), `collectLockViolations`의 위반 보고, 장면 헬퍼                                                                                                                                                 |
+| `e2e/scenes/*.e2e.ts`              | 테스트베드  | `scenes`                                                                                    | 장면 시험(§5.5). 이 저장소는 `README.md`만 둠. 비어 있어도 실패하지 않음(`--pass-with-no-tests`)                                                                                                                       |
+| `e2e/layout/adapter.ts`            | 테스트베드  | —                                                                                           | `main`에 쓰는 어댑터. 기본은 `export { defaultAdapter as adapter } from './default-adapter';` 한 줄                                                                                                                    |
 
 - 배치를 바꾼 테스트베드도 `e2e/default-layout/`을 지우지 않습니다. `adapter.id !== 'default'`면 파일 전체를 건너뛰므로 업스트림이 고쳐도 충돌하지 않습니다.
 - 테스트베드 고유 화면의 시험은 `e2e/scenes/` 또는 그 밖의 테스트베드 소유 폴더에 둡니다. 공통 런타임 폴더(위 표의 공통 런타임 줄)는 고치지 않습니다.
@@ -177,11 +179,11 @@ total: 3 pass, 1 fail, 1 skip; coverage PASS
   | 6   | UI 액션마다: `mutating: false`는 락 중에도 실행·결과, `mutating: true`는 락 없을 때 실행·결과(또는 검증 오류 문장)                            |
   | 7   | 결함 종류가 있는 코어마다: `faults` 영역에서 규칙 추가·저장 → 설정의 `faults`에 그 규칙 → 지움                                                |
   | 8   | `agent-timeline`에 에이전트의 락 획득·해제, 사람의 조작은 없음                                                                                |
-  | 9   | 코어 조작 버튼의 활성 조건, 검증 오류 문장, 화면 언어·로컬 시각의 오류 문장                                                                   |
+  | 9   | 코어 조작 버튼의 활성 조건(도는 코어만), 검증 오류 문장, 화면 언어·로컬 시각의 오류 문장, 워커가 아직 없는 워커 코어의 설정 영역 문장(9d)     |
   | 10  | `core` 영역의 카운터·`summary`가 이벤트 없이 바뀌는 값을 1.5초 안에 따라감                                                                    |
 
 - **4b 판정**: `e2e/contract/lock-violations.ts`의 `collectLockViolations(page, adapter)`가 위반 목록을 돌려줍니다. 위반은 그동안 페이지가 보낸 `/testbed/api` 요청 중 GET도 `mutating: false` 액션의 POST도 아닌 것, 그리고 누르다 난 페이지 오류(`pageerror`)입니다. 같은 위반은 한 번만 셉니다. 계약 시험은 목록이 비었는지 봅니다. 시험용 배치의 `?variant=unsafe-button`(일반 `Button`으로 설정을 PATCH하는 버튼, `e2e/fixtures/` 안에만 있음)에서는 위반 1건을 보고해야 합니다.
-- **건너뛰기**: 매니페스트에 그 기능이 없으면 그 계약은 `test.skip`으로 `(skipped: 이유)`를 보고하고 실패로 세지 않습니다(액션이 없음 → 6, 결함 종류가 없음 → 7, JSON 설정 편집기가 없음 → 4의 편집 부분·5·9b, 이벤트 없이 바뀌는 값이 없음 → 10). 샘플 코어 시험은 매니페스트에 `sample`이 없으면, 기본 배치 시험은 어댑터가 `default`가 아니면 파일 전체를 건너뜁니다.
+- **건너뛰기**: 매니페스트에 그 기능이 없으면 그 계약은 `test.skip`으로 `(skipped: 이유)`를 보고하고 실패로 세지 않습니다(액션이 없음 → 6, 결함 종류가 없음 → 7, 도는 코어가 없음 → 9a, 워커를 기다리는 워커 코어가 없음 → 9d, JSON 설정 편집기가 없음 → 4의 편집 부분·5·9b, 이벤트 없이 바뀌는 값이 없음 → 10). 샘플 코어 시험은 매니페스트에 `sample`이 없으면, 기본 배치 시험은 어댑터가 `default`가 아니면 파일 전체를 건너뜁니다.
 
 ### 5.4 다운스트림 흉내
 

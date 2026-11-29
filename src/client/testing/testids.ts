@@ -62,6 +62,10 @@ export const TESTID = {
       mcpUrl: 'testbed.connection.mcp-url',
       copyMcpJson: 'testbed.connection.copy-mcp-json',
       copyClaudeMd: 'testbed.connection.copy-claude-md',
+      /** `ws(s)://…/testbed/workers` (shown only when a worker core is registered). */
+      workerUrl: 'testbed.connection.worker-url',
+      /** Copies a worker runner command (the token only as `${TESTBED_CONTROL_TOKEN}`). */
+      copyWorkerCommand: 'testbed.connection.copy-worker-command',
     },
     tabs: {
       tab: (id: string) => `testbed.tabs.tab.${id}`,
@@ -82,6 +86,9 @@ export const TESTID = {
     /** The replica's latest stderr lines, under its row once opened. */
     coreCardReplicaLog: (id: string, replicaId: string) =>
       `testbed.core-card.replica-log.${id}.${replicaId}`,
+    /** A worker core's slot: the worker (name, host, since) or "waiting"; `data-worker` the name. */
+    coreCardReplicaWorker: (id: string, replicaId: string) =>
+      `testbed.core-card.replica-worker.${id}.${replicaId}`,
     /** start / stop / reset; `aria-disabled="true"` while the lease is held. */
     coreOp: {
       start: (id: string) => `testbed.core-card.start.${id}`,
@@ -95,6 +102,8 @@ export const TESTID = {
       /** Validation issues (`path: message`) or the error sentence. */
       errors: (id: string) => `testbed.config-editor.errors.${id}`,
       restartNotice: (id: string) => `testbed.config-editor.restart-notice.${id}`,
+      /** A worker core with no worker yet: no editor, this sentence instead. */
+      waitingForWorker: (id: string) => `testbed.config-editor.waiting-for-worker.${id}`,
       restartNow: (id: string) => `testbed.config-editor.restart-now.${id}`,
     },
     /** Inside every lock-aware editor (config, action form, fault rules) — scope by its container. */
@@ -153,6 +162,8 @@ export const TESTID = {
       root: 'testbed.stats',
       sparkline: 'testbed.stats.sparkline',
       latency: 'testbed.stats.latency',
+      /** The "by replica" toggle (only when events carry `replica`); `aria-pressed`. */
+      byReplica: 'testbed.stats.by-replica',
     },
     runs: {
       open: 'testbed.runs.open',

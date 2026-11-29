@@ -20,6 +20,8 @@ ENV TESTBED_BIND_HOST=0.0.0.0
 
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/migrations ./migrations
+# Synthetic agent data: the agent-fixture smoke scenario reads fixtures/agent-data (docs/spec.md §11 M4).
+COPY --from=build /app/fixtures ./dist/fixtures
 
 # 40010: dashboard + control plane (the agent core opens no data-plane port)
 EXPOSE 40010

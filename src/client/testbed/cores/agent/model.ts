@@ -308,3 +308,76 @@ export function localStamp(iso: string | number): string {
 
 export const PERIODS = { '1h': 1, '6h': 6, '24h': 24, '7d': 168 } as const;
 export type Period = keyof typeof PERIODS;
+
+// ── Recent messages (the live view) ────────────────────────────────────────
+
+export interface RecentMessage {
+  eventId: string;
+  id: string;
+  /** When the person sent it: received − delay. */
+  sentAt: number;
+  receivedAt: number;
+  path: 'socket' | 'catchup';
+  delayMs: number;
+  outcome: string;
+  rescued: boolean;
+}
+
+/** The newest `count` messages of the latest read, newest first. */
+export function recentMessages(events: readonly TestbedEvent[], count: number): RecentMessage[] {
+  const read = events.reduce(
+    (latest, event) => (event.kind === 'agent.tail.started' ? Math.max(latest, event.seq) : latest),
+    -1,
+  );
+  return events
+    .filter((event) => event.kind === 'agent.message.observed' && event.seq > read)
+    .map((event) => {
+      const p = event.payload as RecordPayload;
+      const receivedAt = Date.parse(typeof p.receivedAt === 'string' ? p.receivedAt : p.t);
+      const delayMs = p.delayMs as number;
+      return {
+        eventId: event.id,
+        id: p.id as string,
+        sentAt: receivedAt - delayMs,
+        receivedAt,
+        path: p.path as 'socket' | 'catchup',
+        delayMs,
+        outcome: p.outcome as string,
+        rescued: isRescued(p.path, p.outcome),
+      };
+    })
+    .sort((a, b) => b.receivedAt - a.receivedAt)
+    .slice(0, count);
+}
+
+/** How long the timeline spent in `state`, and in how many stretches. */
+export function timeIn(line: Timeline, state: HealthState): { ms: number; stretches: number } {
+  const segments = line.health.filter((segment) => segment.value === state);
+  return {
+    ms: segments.reduce((sum, s) => sum + Math.min(s.to, line.to) - Math.max(s.from, line.from), 0),
+    stretches: segments.length,
+  };
+}
+
+/** The local `HH:MM:SS` of a time. */
+export function localClock(ms: number): string {
+  const date = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+// ── The history period in the address (`?period=`) ───────────────────────
+
+export function periodFromSearch(search: string): Period | null {
+  const value = new URLSearchParams(search).get('period');
+  return value !== null && value in PERIODS ? (value as Period) : null;
+}
+
+/** The address with `period` set (the default 6h removes it); other keys stay. */
+export function searchWithPeriod(search: string, period: Period): string {
+  const params = new URLSearchParams(search);
+  if (period === '6h') params.delete('period');
+  else params.set('period', period);
+  const text = params.toString();
+  return text === '' ? '' : `?${text}`;
+}

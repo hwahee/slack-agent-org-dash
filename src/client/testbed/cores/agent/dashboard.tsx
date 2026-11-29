@@ -10,9 +10,10 @@ import { useI18n } from '../../../i18n/locale-context';
 import { TESTID } from '../../../testing/testids';
 import { DetailPanel, EventLog, RunsPanel, useCoreStatus, useLayoutView } from '../../widgets';
 import { HealthCard } from './health-card';
-import { HistoryView, SharedFolds } from './history-view';
+import { HistoryView, rememberPeriod, SharedFolds } from './history-view';
 import { usePingRecorder } from './hooks';
 import { PingGraph } from './ping-graph';
+import { RecentMessages } from './recent-messages';
 
 const VIEWS = ['live', 'history'] as const;
 
@@ -41,6 +42,9 @@ function LiveView({ onHistory }: { onHistory: () => void }) {
     <div className="agent-live" data-testid={TESTID.agent.live}>
       <div className="agent-live__health">
         <HealthCard onHistory={onHistory} />
+      </div>
+      <div className="agent-live__messages">
+        <RecentMessages />
       </div>
       <div className="agent-live__graph">
         <PingGraph staleSec={staleSec} />
@@ -84,7 +88,17 @@ export function AgentDashboard() {
           </button>
         ))}
       </div>
-      {view === 'live' ? <LiveView onHistory={() => setView('history')} /> : <HistoryView />}
+      {view === 'live' ? (
+        <LiveView
+          onHistory={() => {
+            // The card counts the last 24 h: the history opens on the same period.
+            rememberPeriod('24h');
+            setView('history');
+          }}
+        />
+      ) : (
+        <HistoryView />
+      )}
       {/* The folded shared areas stay mounted across view switches (an edit
           in the config editor survives), shown only under "지난 기록". */}
       <div hidden={view !== 'history'}>

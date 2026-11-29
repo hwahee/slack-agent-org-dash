@@ -17,14 +17,46 @@ import {
   CoreOps,
   DetailPanel,
   EventLog,
+  useCoreStatus,
+  useTestbedEvents,
   useTestbedManifest,
 } from '../../widgets';
 import { ageText } from './health-card';
 import { useNow, useScan, type ScanInput } from './hooks';
-import { localStamp, PERIODS, type Period } from './model';
+import {
+  buildTimeline,
+  localStamp,
+  periodFromSearch,
+  PERIODS,
+  searchWithPeriod,
+  timeIn,
+  type HealthState,
+  type Period,
+} from './model';
 import { AgentTimeline } from './timeline';
 
 const HOUR = 3_600_000;
+
+/** What the time axis draws (and the deaf card sums). */
+const TIMELINE_KINDS = [
+  'agent.tail.started',
+  'agent.health.changed',
+  'agent.socket.hello',
+  'agent.socket.closed',
+  'agent.clock.gap',
+  'agent.message.observed',
+  'agent.catchup.ran',
+];
+
+/** Opens "지난 기록" on `period`: the history view reads it from the address. */
+export function rememberPeriod(period: Period): void {
+  const { pathname, search, hash } = window.location;
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${pathname}${searchWithPeriod(search, period)}${hash}`,
+  );
+}
 const MAX_MS = 168 * HOUR;
 
 /** `datetime-local` value (local time, minutes) for a time. */
@@ -36,7 +68,13 @@ function localInput(ms: number): string {
 export function HistoryView() {
   const { t } = useI18n();
   const now = useNow(60_000);
-  const [period, setPeriod] = useState<Period | 'custom'>('6h');
+  const [period, setPeriodState] = useState<Period | 'custom'>(
+    () => periodFromSearch(window.location.search) ?? '6h',
+  );
+  const setPeriod = (next: Period | 'custom') => {
+    setPeriodState(next);
+    if (next !== 'custom') rememberPeriod(next);
+  };
   const [custom, setCustom] = useState(() => ({
     from: localInput(Date.now() - 24 * HOUR),
     to: localInput(Date.now()),
@@ -61,6 +99,16 @@ export function HistoryView() {
       : { hours: PERIODS[period] };
   const scan = useScan(input, { everyMs: period === 'custom' ? 0 : 60_000 });
   const data = scan.data;
+
+  const events = useTestbedEvents({ core: 'agent', kind: TIMELINE_KINDS });
+  const summary = useCoreStatus('agent')?.summary;
+  const current =
+    typeof summary?.health === 'string' && typeof summary.sinceAt === 'string'
+      ? { state: summary.health as HealthState, sinceAt: Date.parse(summary.sinceAt) }
+      : null;
+  const line = range && buildTimeline(events, range.from, range.to, data, current);
+  const deaf = line ? timeIn(line, 'deaf') : null;
+  const deafNow = current?.state === 'deaf' && period !== 'custom';
 
   return (
     <div className="agent-history" data-testid={TESTID.agent.history.root}>
@@ -121,11 +169,23 @@ export function HistoryView() {
             title={t('agent.summary.rescued')}
             value={data.messages.rescued.length}
             bad={data.messages.rescued.length > 0}
-            detail={t('agent.summary.messages', {
+            detail={t('agent.summary.received', {
+              total: data.messages.socket + data.messages.catchup,
               socket: data.messages.socket,
               catchup: data.messages.catchup,
             })}
           />
+          {deaf && (
+            <SummaryCard
+              name="deaf"
+              title={t('agent.summary.deaf')}
+              value={deaf.ms > 0 ? ageText(t, deaf.ms) : 0}
+              bad={deaf.ms > 0}
+              detail={t(deafNow ? 'agent.summary.deafNow' : 'agent.summary.deafDetail', {
+                n: deaf.stretches,
+              })}
+            />
+          )}
           <SummaryCard
             name="closes"
             title={t('agent.summary.closes')}
@@ -155,7 +215,7 @@ export function HistoryView() {
         </div>
       )}
 
-      {range && <AgentTimeline from={range.from} to={range.to} scan={data} />}
+      {line && <AgentTimeline line={line} events={events} />}
 
       {data && (
         <div className="agent-lists">
@@ -273,7 +333,7 @@ function SummaryCard({
 }: {
   name: string;
   title: string;
-  value: number;
+  value: number | string;
   detail: string;
   bad?: boolean;
 }) {

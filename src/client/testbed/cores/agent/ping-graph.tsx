@@ -31,35 +31,48 @@ export function PingGraph({ staleSec }: { staleSec: number }) {
           {latest === null ? t('agent.graph.unknown') : ageText(t, latest * 1000)}
         </span>
       </div>
-      <svg
-        className="agent-graph__svg"
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={label}
-      >
-        <line className="agent-graph__limit" x1={0} x2={W} y1={limitY} y2={limitY} />
-        {runs.map((points, index) => (
-          <polyline
-            key={index}
-            className={`agent-graph__line${clipped ? ' agent-graph__line--stale' : ''}`}
-            points={points}
-          />
-        ))}
-        {point && (
-          // A zero-length line with a round cap: a dot that stays round under preserveAspectRatio="none".
-          <line
-            className={`agent-graph__dot${point.stale ? ' agent-graph__dot--stale' : ''}`}
-            x1={point.x}
-            x2={point.x}
-            y1={point.y}
-            y2={point.y}
-          />
-        )}
-      </svg>
+      <div className="agent-graph__plot">
+        <svg
+          className="agent-graph__svg"
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={label}
+        >
+          <line className="agent-graph__limit" x1={0} x2={W} y1={limitY} y2={limitY} />
+          {runs.map((points, index) => (
+            <polyline
+              key={index}
+              className={`agent-graph__line${clipped ? ' agent-graph__line--stale' : ''}`}
+              points={points}
+            />
+          ))}
+          {point && (
+            // A zero-length line with a round cap: a dot that stays round under preserveAspectRatio="none".
+            <line
+              className={`agent-graph__dot${point.stale ? ' agent-graph__dot--stale' : ''}`}
+              x1={point.x}
+              x2={point.x}
+              y1={point.y}
+              y2={point.y}
+            />
+          )}
+        </svg>
+        <span className="agent-graph__ylabel agent-graph__ylabel--top">
+          {t('agent.graph.top', { n: top })}
+        </span>
+        <span
+          className="agent-graph__ylabel agent-graph__ylabel--limit"
+          style={{ top: `${(limitY / H) * 100}%` }}
+        >
+          {t('agent.graph.limit', { n: staleSec })}
+        </span>
+        <span className="agent-graph__ylabel agent-graph__ylabel--bottom">
+          {t('agent.graph.top', { n: 0 })}
+        </span>
+      </div>
       <div className="agent-graph__axis">
         <span>−5:00</span>
-        <span>{t('agent.graph.limit', { n: staleSec })}</span>
         {clipped && (
           <span className="agent-graph__clipped">{t('agent.graph.clipped', { n: top })}</span>
         )}

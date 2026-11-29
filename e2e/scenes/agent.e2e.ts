@@ -37,21 +37,37 @@ test.describe('답이 늦을 때 — 귀가 지금 살아 있나, 언제부터 �
   });
 });
 
-test('답이 늦을 때 — 내 메시지는 들어왔나, 어느 길로, 얼마나 늦게 (1440px)', async ({ page }) => {
-  await runScene('agent-deaf-night');
-  await atWidth(page, 1440);
-  const incoming = page.getByTestId(TESTID.agent.incoming);
-  const latest = incoming
-    .getByRole('listitem')
-    .filter({ hasText: 'agent.message.observed' })
-    .filter({ hasText: 'D0AGENT:1007' })
-    .last(); // the newest: an earlier test's read of the same scene may still be in the list
-  await expect(latest).toContainText('따라잡기로 받음');
-  await expect(latest).toContainText('198.0s 늦음');
-  // The list follows the newest rows by scrolling itself (not the person):
-  // the list is on the first screen, and the row is in view inside it.
-  await expectInFirstView(incoming);
-  await expect(latest).toBeInViewport();
+test.describe('답이 늦을 때 — 내 메시지는 들어왔나, 어느 길로, 얼마나 늦게', () => {
+  for (const width of [1440, 1024, 390]) {
+    test(`${width}px: 최근 메시지의 맨 위가 첫 화면에, 보낸 시각·길·지연과 함께`, async ({
+      page,
+    }) => {
+      await runScene('agent-deaf-night');
+      await atWidth(page, width);
+      const newest = page.getByTestId(TESTID.agent.messages).getByRole('listitem').first();
+      await expect(newest).toContainText('D0AGENT:1007');
+      await expect(newest).toContainText('missed → caught up');
+      await expect(newest).toContainText('3.3 min late');
+      await expect(newest).toContainText(/^sent \d\d:\d\d:\d\d/);
+      await expectInFirstView(newest);
+    });
+  }
+
+  test('1440px: 들어오는 기록에도 그 메시지가 보임', async ({ page }) => {
+    await runScene('agent-deaf-night');
+    await atWidth(page, 1440);
+    const incoming = page.getByTestId(TESTID.agent.incoming);
+    const latest = incoming
+      .getByRole('listitem')
+      .filter({ hasText: 'agent.message.observed' })
+      .filter({ hasText: 'D0AGENT:1007' })
+      .last(); // the newest: an earlier test's read of the same scene may still be in the list
+    await expect(latest).toContainText('따라잡기로 받음');
+    // The list follows the newest rows by scrolling itself (not the person):
+    // the list starts on the first screen, and the row is in view inside it.
+    await expectInFirstView(incoming, { minVisible: 0.5 });
+    await expect(latest).toBeInViewport();
+  });
 });
 
 test('아침에 — 지난 몇 시간 동안 놓친 메시지와 끊김 (1440px, 한 번 눌러 지난 기록)', async ({
@@ -64,14 +80,24 @@ test('아침에 — 지난 몇 시간 동안 놓친 메시지와 끊김 (1440px,
   await expectInFirstView(link);
 
   await link.click();
+  // The card counts 24 hours: the history opens on 24h.
   await expect(page).toHaveURL(/[?&]view=history/);
+  await expect(page).toHaveURL(/[?&]period=24h/);
+  await expect(page.getByTestId(TESTID.agent.history.period('24h'))).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   const rescued = page.getByTestId(TESTID.agent.history.summary('rescued'));
   const closes = page.getByTestId(TESTID.agent.history.summary('closes'));
   const gaps = page.getByTestId(TESTID.agent.history.summary('gaps'));
+  const deaf = page.getByTestId(TESTID.agent.history.summary('deaf'));
   await expect(rescued.locator('.agent-stat__value')).toHaveText('5');
   await expect(closes.locator('.agent-stat__value')).toHaveText('1');
   await expect(gaps.locator('.agent-stat__value')).toHaveText('2');
-  for (const card of [rescued, closes, gaps]) await expectInFirstView(card);
+  // The night's 3 hours of deafness has a name and a number of its own.
+  await expect(deaf.locator('.agent-stat__value')).toHaveText(/^3\.\d h$/);
+  await expect(deaf).toContainText('1 stretches · still deaf');
+  for (const card of [rescued, closes, gaps, deaf]) await expectInFirstView(card);
   await expectInFirstView(page.getByTestId(TESTID.agent.history.timeline));
   // The most delayed missed message heads the list.
   await expect(

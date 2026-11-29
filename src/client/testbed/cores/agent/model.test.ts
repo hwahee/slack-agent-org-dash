@@ -4,6 +4,10 @@ import type { TestbedEvent } from '@shared/testbed/events';
 
 import {
   addSample,
+  periodFromSearch,
+  recentMessages,
+  searchWithPeriod,
+  timeIn,
   ageParts,
   buildTimeline,
   graphLines,
@@ -190,4 +194,47 @@ test('ageParts picks the unit', () => {
   expect(ageParts(4.2 * 60_000)).toEqual(['4.2', 'm']);
   expect(ageParts(31.7 * 3_600_000)).toEqual(['31.7', 'h']);
   expect(ageParts(3 * 86_400_000)).toEqual(['3.0', 'd']);
+});
+
+describe('recent messages and time in a state', () => {
+  test('newest first, sent time = received − delay, only the latest read', () => {
+    const observed = (min: number, id: string, path: string, delayMs: number, outcome = 'queued') =>
+      event('agent.message.observed', {
+        t: at(min),
+        receivedAt: at(min),
+        id,
+        path,
+        delayMs,
+        outcome,
+      });
+    const events = [
+      observed(1, 'old', 'socket', 500),
+      event('agent.tail.started', { cause: 'reset' }, at(2)),
+      observed(10, 'a', 'socket', 500),
+      observed(20, 'b', 'catchup', 120_000),
+      observed(30, 'c', 'catchup', 60_000, 'not-delivered'),
+    ];
+    const recent = recentMessages(events, 2);
+    expect(recent.map((m) => [m.id, m.rescued])).toEqual([
+      ['c', false],
+      ['b', true],
+    ]);
+    expect(recent[1]?.sentAt).toBe(T0 + 20 * 60_000 - 120_000);
+  });
+
+  test('deaf time in the period, clipped to it', () => {
+    const line = buildTimeline([], T0, T0 + 60 * 60_000, null, {
+      state: 'deaf',
+      sinceAt: T0 - 60 * 60_000,
+    });
+    expect(timeIn(line, 'deaf')).toEqual({ ms: 60 * 60_000, stretches: 1 });
+    expect(timeIn(line, 'stopped')).toEqual({ ms: 0, stretches: 0 });
+  });
+});
+
+test('period in the address: other keys stay, 6h is the default', () => {
+  expect(periodFromSearch('?view=history&period=24h')).toBe('24h');
+  expect(periodFromSearch('?period=2y')).toBeNull();
+  expect(searchWithPeriod('?view=history', '24h')).toBe('?view=history&period=24h');
+  expect(searchWithPeriod('?view=history&period=24h', '6h')).toBe('?view=history');
 });

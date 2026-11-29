@@ -197,6 +197,7 @@ export const TESTID = {
     rescuedLink: 'agent.health-card.rescued-link',
     pingGraph: 'agent.ping-graph',
     incoming: 'agent.incoming',
+    messages: 'agent.messages',
     live: 'agent.live',
     history: {
       root: 'agent.history',

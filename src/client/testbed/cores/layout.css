@@ -39,7 +39,7 @@
   grid-template-columns: 20rem minmax(0, 1fr);
   grid-template-areas:
     'health graph'
-    'health incoming'
+    'messages incoming'
     'runs incoming'
     'runs detail';
   grid-template-rows: auto auto 1fr auto;
@@ -54,7 +54,7 @@
 @media (max-width: 1023px) {
   .agent-live {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'health' 'graph' 'incoming' 'detail' 'runs';
+    grid-template-areas: 'health' 'messages' 'graph' 'incoming' 'detail' 'runs';
     grid-template-rows: none;
   }
 }
@@ -64,6 +64,10 @@
 }
 .agent-live__graph {
   grid-area: graph;
+}
+.agent-live__messages {
+  grid-area: messages;
+  align-self: start;
 }
 .agent-live__incoming {
   grid-area: incoming;
@@ -86,6 +90,7 @@
 
 .agent-live__health,
 .agent-live__graph,
+.agent-live__messages,
 .agent-live__runs,
 .agent-stat,
 .agent-timeline,
@@ -178,12 +183,34 @@
   font-variant-numeric: tabular-nums;
   font-weight: 650;
 }
+.agent-graph__plot {
+  position: relative;
+}
 .agent-graph__svg {
   display: block;
   width: 100%;
   height: 7.5rem;
   background: var(--color-surface-raised);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-sm);
+}
+.agent-graph__ylabel {
+  position: absolute;
+  left: var(--space-1);
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+.agent-graph__ylabel--top {
+  top: 4px;
+}
+.agent-graph__ylabel--bottom {
+  bottom: 4px;
+}
+.agent-graph__ylabel--limit {
+  transform: translateY(calc(-100% - 2px));
+  color: var(--color-danger);
 }
 .agent-graph__line {
   fill: none;
@@ -193,7 +220,7 @@
 }
 .agent-graph__limit {
   stroke: var(--color-danger);
-  stroke-width: 1;
+  stroke-width: 1.5;
   stroke-dasharray: 6 4;
   vector-effect: non-scaling-stroke;
 }
@@ -259,8 +286,13 @@
 
 .agent-summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-3);
+}
+@media (max-width: 1279px) {
+  .agent-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (max-width: 1023px) {
   .agent-summary {
@@ -289,22 +321,27 @@
   color: var(--color-text-muted);
 }
 
+.agent-timeline__scroll {
+  overflow-x: auto;
+}
 .agent-timeline__svg {
   display: block;
   width: 100%;
+  min-width: 46rem; /* narrow screens scroll sideways instead of shrinking the text */
   height: auto;
-  font-size: 11px;
+  font-size: 12px;
 }
 .agent-timeline__lane,
 .agent-timeline__tick {
   fill: var(--color-text-muted);
 }
-.agent-timeline__uncovered {
-  fill: var(--color-surface-raised);
+.agent-timeline__hatch {
+  stroke: var(--color-border);
+  stroke-width: 2;
 }
 .agent-timeline__gap {
-  fill: var(--color-text-muted);
-  opacity: 0.22;
+  fill: var(--color-primary);
+  opacity: 0.16;
 }
 .agent-timeline__health--ok {
   fill: var(--color-success);
@@ -326,8 +363,9 @@
   stroke-width: 2;
 }
 .agent-timeline__catchup {
-  stroke: var(--color-text-muted);
-  stroke-width: 1;
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
 }
 .agent-timeline__msg {
   cursor: pointer;
@@ -369,11 +407,7 @@
 .agent-legend--rescued {
   background: var(--color-danger);
 }
-.agent-legend--gap {
-  border-radius: 2px;
-  background: var(--color-text-muted);
-  opacity: 0.35;
-}
+
 .agent-timeline__note {
   margin: var(--space-1) 0 0;
   font-size: var(--font-size-sm);
@@ -456,4 +490,101 @@
 }
 .agent-graph__dot--stale {
   stroke: var(--color-danger);
+}
+
+/* Legend swatches for the bands, bars and marks of the time axis. */
+.agent-swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.agent-swatch--ok {
+  background: var(--color-success);
+}
+.agent-swatch--bad {
+  background: var(--color-danger);
+}
+.agent-swatch--warn {
+  background: var(--color-warning);
+}
+.agent-swatch--conn {
+  background: var(--color-primary);
+  opacity: 0.55;
+}
+.agent-swatch--close {
+  width: 2px;
+  height: 0.9rem;
+  background: var(--color-danger);
+}
+.agent-swatch--tick {
+  width: 0;
+  height: 0.9rem;
+  border-left: 2px dashed var(--color-text);
+}
+.agent-swatch--gap {
+  background: var(--color-primary);
+  opacity: 0.25;
+}
+.agent-swatch--uncovered {
+  background: repeating-linear-gradient(45deg, var(--color-border) 0 2px, transparent 2px 6px);
+  border: 1px solid var(--color-border);
+}
+
+/* Latest messages (live). */
+.agent-messages__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.agent-messages__row {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.agent-messages__row:hover {
+  background: var(--color-surface-raised);
+}
+.agent-messages__row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+}
+.agent-messages__when {
+  color: var(--color-text-muted);
+}
+.agent-messages__path {
+  font-weight: 650;
+}
+.agent-messages__path--socket {
+  color: var(--color-success);
+}
+.agent-messages__path--catchup {
+  color: var(--color-warning);
+}
+.agent-messages__path--missed {
+  color: var(--color-danger);
+}
+.agent-messages__delay {
+  grid-column: 1;
+}
+.agent-messages__row--missed .agent-messages__delay {
+  color: var(--color-danger);
+  font-weight: 650;
+}
+.agent-messages__id {
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

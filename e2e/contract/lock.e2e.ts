@@ -49,11 +49,29 @@ test('4. under a lease every operating control is aria-disabled; edits survive; 
   for (const target of await allAreas()) {
     const area = await adapter.reveal(page, target);
     const operating = area.locator('[data-operate]:not([data-operate="unlocked"]):visible');
-    const count = await operating.count();
-    controls += count;
-    for (let index = 0; index < count; index += 1) {
-      await expect(operating.nth(index)).toHaveAttribute('aria-disabled', 'true');
-    }
+    // All of the area's controls read at once, retried until none is left
+    // enabled: going through them one by one by index breaks when the area
+    // re-renders between the count and the look (a control comes or goes).
+    let seen = 0;
+    await expect
+      .poll(
+        async () => {
+          const states = await operating.evaluateAll((elements) =>
+            elements.map((element) => ({
+              disabled: element.getAttribute('aria-disabled') === 'true',
+              name:
+                element.getAttribute('data-testid') ??
+                element.textContent?.trim() ??
+                element.tagName,
+            })),
+          );
+          seen = states.length;
+          return states.filter((state) => !state.disabled).map((state) => state.name);
+        },
+        `every operating control in ${JSON.stringify(target)} is aria-disabled under the lease`,
+      )
+      .toEqual([]);
+    controls += seen;
   }
   expect(controls).toBeGreaterThan(0);
 

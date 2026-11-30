@@ -43,14 +43,19 @@ export async function resolveSetup(
 /**
  * The `main` UI test server: this repository's cores and layout, with the
  * testbed's setup applied (the common runtime's variant instances do not get it).
+ * `entry`: another server entry with the same setup (the capture's own test
+ * runs the variant server `e2e/fixtures/server.ts`).
  */
 export async function startSetupTestbed(
   setup: UiTestbedSetup,
-  env: Record<string, string> = {},
+  { env = {}, entry }: { env?: Record<string, string>; entry?: string } = {},
 ): Promise<LocalTestbed> {
   const resolved = await resolveSetup(setup);
   try {
-    const testbed = await startLocalTestbed({ env: { ...env, ...resolved.env } });
+    const testbed = await startLocalTestbed({
+      env: { ...env, ...resolved.env },
+      ...(entry === undefined ? {} : { entry }),
+    });
     return {
       ...testbed,
       stop: async () => {

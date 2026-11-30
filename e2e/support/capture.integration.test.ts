@@ -4,6 +4,10 @@
  * testbed's `prepare` env reaching the capture server (read from
  * `/proc/<pid>/environ`, as for the UI test server).
  *
+ * The server is the variant one with the sample core and the default layout
+ * (`e2e/fixtures/server.ts`): `sample-busy` is the sample core's scene, and a
+ * testbed that dropped the sample core from `CORES` runs this test too (issue #30).
+ *
  * It needs Chromium, so it runs only with `TESTBED_CAPTURE=1`
  * (`bun run test:capture`; CI runs it after installing the browser).
  */
@@ -16,6 +20,10 @@ import { parseCaptureArgs } from '../../src/server/testbed/scenes/capture';
 import { runCapture } from './capture';
 
 const ON = process.env.TESTBED_CAPTURE === '1';
+const SAMPLE_SERVER = {
+  entry: 'e2e/fixtures/server.ts',
+  env: { FIXTURE_LAYOUT: 'default', FIXTURE_CORES: 'sample' },
+};
 
 async function processEnv(pid: number): Promise<Record<string, string>> {
   const raw = await readFile(`/proc/${pid}/environ`, 'utf8');
@@ -40,6 +48,7 @@ describe.skipIf(!ON)('testbed:capture', () => {
     let env: Record<string, string> = {};
     const code = await runCapture(parseCaptureArgs(['--scene', 'sample-busy', '--out', out]), {
       setup: { env: { TESTBED_UI_PROBE: '1' }, prepare: () => ({ TESTBED_UI_PREPARED: 'yes' }) },
+      server: SAMPLE_SERVER,
       onServer: async (testbed) => {
         if (process.platform === 'linux') env = await processEnv(testbed.pid);
       },
@@ -67,7 +76,7 @@ describe.skipIf(!ON)('testbed:capture', () => {
   test('--lease: 12 captures', async () => {
     const code = await runCapture(
       parseCaptureArgs(['--scene', 'sample-busy', '--lease', '--out', out]),
-      { setup: {}, log: () => undefined },
+      { setup: {}, server: SAMPLE_SERVER, log: () => undefined },
     );
     expect(code).toBe(0);
     const pngs = (await readdir(join(out, 'sample-busy'))).filter((file) => file.endsWith('.png'));

@@ -8,6 +8,11 @@
 #
 # The dashboard is http://localhost:40010. The workers' data plane (TCP echo)
 # stays inside the compose network.
+#
+# 40010 is this repository's port block (+0, src/server/testbed/cores/port-block.ts).
+# testbed-base uses 40000; this testbed put its own block in every port here and in
+# the `compose` job of .github/workflows/ci.yml, and dropped the 40001 line because
+# it does not register the sample core (docs/upgrade-guides/2026-11-p6-followup.md).
 name: testbed-python-workers
 
 services:

@@ -116,6 +116,10 @@ function AltDashboard() {
           <CoreCard key={core.id} core={core.id} />
         ))}
       </Collapsible>
+      {/* Drawn folded (hidden): unfolded, it must show the latest rows (issue #30). */}
+      <Collapsible id="log" title={t('testbed.log.runAll')}>
+        <EventLog state="local" />
+      </Collapsible>
     </div>
   );
 }

@@ -1,11 +1,14 @@
 /**
- * The downstream simulation (docs/spec.md §11 M15): a testbed repository that
- * only did what the guide says — renamed the package, moved the port block,
- * dropped the sample core from `CORES` for a core of its own — must still pass
- * the common runtime's tests. In a temporary copy of this working tree:
- * `name` → `testbed-demo`, `PORT_BLOCK` → 40990, `CORES` → the observer core;
- * then `bun test` (no Python tests), `bun run testbed:smoke` and, with
- * `TESTBED_DOWNSTREAM_UI=1`, `bun run test:ui`.
+ * The downstream simulation (docs/spec.md §11 M15, issue #30): a testbed
+ * repository that only did what the guide says — renamed the package, moved
+ * the port block, dropped the sample core from `CORES` for a core of its own,
+ * put a layout of its own in `cores/layout.tsx` — must still pass the common
+ * runtime's tests. In a temporary copy of this working tree: `name` →
+ * `testbed-demo`, `PORT_BLOCK` → 40990, `CORES` → the observer core, the
+ * layout → the test layout `alt` (its adapter in `e2e/layout/adapter.ts`, its
+ * styles in `cores/layout.css`); then `bun test` (no Python tests),
+ * `bun run testbed:smoke` and, with `TESTBED_DOWNSTREAM_UI=1`,
+ * `bun run test:ui` and `bun run test:capture`.
  *
  * It takes minutes, so it runs only with `TESTBED_DOWNSTREAM=1`
  * (`bun run test:downstream`; CI runs it). The copy does not set it, so the
@@ -88,6 +91,19 @@ describe.skipIf(!ON)('a downstream testbed (temporary copy)', () => {
         '',
       ].join('\n'),
     );
+    // A layout unlike the default one (id `alt`: views, folded regions, no tabs).
+    await writeFile(
+      join(copy, 'src/client/testbed/cores/layout.tsx'),
+      "export { altLayout as layout } from '../../../../e2e/fixtures/alt-layout/layout';\n",
+    );
+    await writeFile(
+      join(copy, 'src/client/testbed/cores/layout.css'),
+      "@import '../../../../e2e/fixtures/alt-layout/alt.css';\n",
+    );
+    await writeFile(
+      join(copy, 'e2e/layout/adapter.ts'),
+      "export { altAdapter as adapter } from '../fixtures/alt-layout/adapter';\n",
+    );
   }, 120_000);
 
   afterAll(async () => {
@@ -113,7 +129,7 @@ describe.skipIf(!ON)('a downstream testbed (temporary copy)', () => {
   }, 300_000);
 
   test.skipIf(!UI)(
-    'bun run test:ui: the contract tests pass on the observer core, the sample-core tests skip',
+    'bun run test:ui: the contract tests pass on the observer core and its layout, the sample-core tests skip',
     async () => {
       const { code, output } = await run(['bun', 'run', 'test:ui']);
       expect(code, tail(output)).toBe(0);
@@ -124,9 +140,26 @@ describe.skipIf(!ON)('a downstream testbed (temporary copy)', () => {
       // The testbed's own instance (`main`, the observer core here) ran the contracts.
       expect(output).toMatch(/✓\s+\d+ \[contract\] › e2e\/contract\/lock\.e2e\.ts:\d+:\d+ › 4b\./);
       expect(output).toMatch(/✓\s+\d+ \[contract\] › e2e\/contract\/cores\.e2e\.ts:\d+:\d+ › 6\./);
+      // The common runtime's own instances draw the default layout whatever the testbed's is.
+      for (const project of ['contract-observer', 'contract-worker']) {
+        expect(output).toMatch(
+          new RegExp(`✓\\s+\\d+ \\[${project}\\] › e2e/contract/lock\\.e2e\\.ts:\\d+:\\d+ › 4b\\.`),
+        );
+      }
       console.log(
         `downstream test:ui: ${/\d+ (passed|skipped)[\s\S]*$/.exec(output)?.[0].replace(/\s+/g, ' ') ?? '?'}`,
       );
+    },
+    600_000,
+  );
+
+  test.skipIf(!UI)(
+    'bun run test:capture: the sample-core scene on the variant server',
+    async () => {
+      const { code, output } = await run(['bun', 'run', 'test:capture']);
+      expect(code, tail(output)).toBe(0);
+      expect(output).toMatch(/\b0 fail/);
+      expect(output).not.toMatch(/\b0 pass/);
     },
     600_000,
   );

@@ -17,6 +17,10 @@ ENV APP_ENV=production
 ENV PORT=40010
 # Data and control planes listen on every interface inside the container.
 ENV TESTBED_BIND_HOST=0.0.0.0
+# The product's data folder, mounted read-only (docs/spec.md §11 M4):
+#   -v ~/Agent/slack-agent-org/data:/data:ro
+# Without the mount the agent core reads nothing and reports `absent`.
+ENV AGENT_DATA_DIR=/data
 
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/migrations ./migrations

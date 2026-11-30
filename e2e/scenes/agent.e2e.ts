@@ -2,12 +2,20 @@
  * Scene tests (docs/spec.md §10.2): for each core question, at the width the
  * scene happens at, the answer is on the first screen — no scrolling, no click
  * (the morning question allows the one click from "실시간" to "지난 기록").
+ * Like the sample core's tests, the file skips where the agent core is not
+ * registered (the common runtime's downstream simulation swaps `CORES`); this
+ * testbed registers it, which `cores/agent/surface.test.ts` holds.
  */
 import { expect } from '@playwright/test';
 
 import { TESTID } from '../../src/client/testing/testids';
+import { hasCore } from '../helpers';
 import { test } from '../support/fixtures';
 import { atWidth, expectInFirstView, runScene } from '../support/scene';
+
+test.beforeEach(async () => {
+  test.skip(!(await hasCore('agent')), 'the agent core is not registered on this instance');
+});
 
 test.describe('답이 늦을 때 — 귀가 지금 살아 있나, 언제부터 먹통인가', () => {
   for (const width of [1440, 1024, 390]) {

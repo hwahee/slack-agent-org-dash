@@ -12,23 +12,33 @@ import packageJson from '../../../../../package.json';
 import { createTestControlPlane } from '../../testing';
 import { CORES } from '..';
 
+/**
+ * The common runtime's downstream simulation runs this repository's tests in a
+ * copy renamed `testbed-demo` with its own `CORES` (an observer core): that
+ * copy is not this testbed. Here the name is always this one, so this runs.
+ */
+const THIS_TESTBED = packageJson.name === 'slack-agent-org-dash';
+
 describe('manifest', () => {
-  test('only the agent core: no sample core, no data-plane address, no fault kinds', async () => {
-    const { runtime, plane } = await createTestControlPlane({
-      cores: CORES,
-      env: { AGENT_DATA_DIR: '/nonexistent-agent-data' },
-    });
-    try {
-      const manifest = plane.control.getManifest({ actor: 'ci' });
-      expect(manifest.name).toBe(packageJson.name);
-      expect(manifest.name).toBe('slack-agent-org-dash');
-      expect(manifest.cores.map((core) => core.id)).toEqual(['agent']);
-      expect(manifest.cores[0]).toMatchObject({ kind: 'passive', endpoints: [], faults: [] });
-    } finally {
-      await runtime.host.stopAll();
-      await plane.dispose();
-    }
-  });
+  test.skipIf(!THIS_TESTBED)(
+    'only the agent core: no sample core, no data-plane address, no fault kinds',
+    async () => {
+      const { runtime, plane } = await createTestControlPlane({
+        cores: CORES,
+        env: { AGENT_DATA_DIR: '/nonexistent-agent-data' },
+      });
+      try {
+        const manifest = plane.control.getManifest({ actor: 'ci' });
+        expect(manifest.name).toBe(packageJson.name);
+        expect(manifest.name).toBe('slack-agent-org-dash');
+        expect(manifest.cores.map((core) => core.id)).toEqual(['agent']);
+        expect(manifest.cores[0]).toMatchObject({ kind: 'passive', endpoints: [], faults: [] });
+      } finally {
+        await runtime.host.stopAll();
+        await plane.dispose();
+      }
+    },
+  );
 });
 
 const root = join(import.meta.dir, '../../../../..');

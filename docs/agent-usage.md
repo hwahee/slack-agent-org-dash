@@ -25,7 +25,7 @@ mkdir -p ~/.config/slack-agent-org-dash
 ```bash
 cat > ~/.config/slack-agent-org-dash/env <<EOF
 TESTBED_CONTROL_TOKEN=$(openssl rand -hex 32)
-TESTBED_PUBLIC_URL=https://<맥 이름>.<tailnet>.ts.net
+TESTBED_PUBLIC_URL=http://127.0.0.1:40010
 EOF
 ```
 
@@ -33,8 +33,10 @@ EOF
 chmod 600 ~/.config/slack-agent-org-dash/env
 ```
 
-- `<맥 이름>.<tailnet>.ts.net`은 이 맥의 MagicDNS 이름입니다(Tailscale 앱의 이 기기 항목이나 관리 화면의 Machines에 나옴).
-  `TESTBED_PUBLIC_URL`은 대시보드 연결 패널이 내주는 주소입니다. Tailscale이 없으면 `http://127.0.0.1:40010`으로 둡니다.
+- 위 블록은 고치지 않고 그대로 붙여 넣어도 됩니다. `TESTBED_PUBLIC_URL`은 대시보드 연결 패널이 내주는 주소입니다.
+  처음에는 루프백 주소로 두고, Tailscale로 내보낸 뒤에 그 주소로 바꿉니다(2절).
+- 값은 `https://`(또는 `http://`)로 시작하는 완전한 주소여야 하고, **따옴표로 감싸지 않습니다**(`--env-file`은 따옴표를
+  벗기지 않음). 주소가 틀리면 컨테이너가 `publicUrl: Invalid URL`을 남기고 곧바로 죽기를 되풀이합니다(5절).
 - 토큰을 레포나 `.mcp.json`에 직접 쓰지 않습니다. `.mcp.json`은 `${TESTBED_CONTROL_TOKEN}`으로만 참조합니다(3절).
 
 ### 1.2 띄우기
@@ -96,7 +98,16 @@ tailscale serve --bg 40010
 tailscale serve status
 ```
 
-- 주소는 `https://<맥 이름>.<tailnet>.ts.net`입니다. tailnet 관리 화면에서 MagicDNS와 HTTPS 인증서가 켜져 있어야 합니다.
+- 주소는 `tailscale serve`가 출력하는 `https://…ts.net/`입니다. tailnet 관리 화면에서 MagicDNS와 HTTPS 인증서가 켜져 있어야 합니다.
+- 그 주소를 env 파일의 `TESTBED_PUBLIC_URL`에 넣고(따옴표 없이) 컨테이너를 다시 만듭니다. 대시보드 연결 패널과 `.mcp.json`
+  조각이 이 주소로 나옵니다. env 파일은 컨테이너를 만들 때만 읽으므로 `docker restart`로는 바뀌지 않습니다.
+
+  ```bash
+  docker rm -f slack-agent-org-dash
+  ```
+
+  그다음 1.2의 `docker run`을 다시 합니다.
+
 - 접근 경계(2026-11-29 사람이 정함: Tailscale + 제어 토큰)
   - **대시보드**: tailnet 안의 기기면 로그인 없이 봅니다(`AUTH_DRIVER=none`). 인터넷에는 열리지 않습니다(`tailscale funnel`은 쓰지 않음).
   - **MCP**: 언제나 Bearer 토큰이 필요합니다. 없거나 틀리면 401입니다.
@@ -166,3 +177,28 @@ set -a; . ~/.config/slack-agent-org-dash/env; set +a
   접힌 영역(이벤트 로그 전체, 에이전트 타임라인, 설정·코어, 연결).
 
 자세한 배치는 [spec.md](spec.md) 10.5–10.6입니다.
+
+## 5. 문제 해결
+
+### 컨테이너가 `publicUrl: Invalid URL`을 남기고 계속 다시 뜸
+
+`TESTBED_PUBLIC_URL`이 올바른 URL이 아닙니다. 서버는 시작할 때 이 값을 검증하고, 통과하지 못하면 바로 끝납니다.
+`--restart unless-stopped` 때문에 몇 초마다 다시 떠서 같은 오류를 되풀이합니다.
+
+```bash
+grep TESTBED_PUBLIC_URL ~/.config/slack-agent-org-dash/env
+```
+
+| 값의 예                                           | 결과                       |
+| ------------------------------------------------- | -------------------------- |
+| `https://<맥 이름>.<tailnet>.ts.net` (자리표시자) | 실패                       |
+| `"https://my-mac.tail1234.ts.net"` (따옴표)       | 실패                       |
+| `my-mac.tail1234.ts.net` (`https://` 없음)        | 실패                       |
+| `https://my-mac.tail1234.ts.net`                  | 통과                       |
+| `http://127.0.0.1:40010`                          | 통과(Tailscale 없이 쓸 때) |
+
+값을 고친 뒤 컨테이너를 지우고 1.2의 `docker run`을 다시 합니다(env 파일은 컨테이너를 만들 때만 읽음).
+
+```bash
+docker rm -f slack-agent-org-dash
+```

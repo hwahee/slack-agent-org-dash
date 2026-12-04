@@ -32,3 +32,5 @@
 | [2026-11 보일러플레이트 데모 제거](2026-11-testbed-demo-removal.md)                   | `testbed-base` | Todos·채팅 데모 제거와 보일러플레이트 머지 때의 충돌 해결 원칙, 테스트베드 기본값   |
 | [2026-11 대시보드 배치와 UI 시험 구조](2026-11-dashboard-layout.md)                   | `testbed-base` | P6(M15–M20): 프레임·배치 분리, 계약 시험·장면 시험, 샘플 코어 이동, 화면 캡처       |
 | [2026-11 P6 후속](2026-11-p6-followup.md)                                             | `testbed-base` | 이슈 #30: 배치를 바꾸고 샘플 코어를 뺀 레포의 공통 시험, 예제 compose·CI의 포트     |
+| [2026-11 파일 업로드 · 저장소 · CDN](2026-11-file-storage.md)                         | `boilerplate`  | #30 파일 업로드 API, 저장소 드라이버(local/s3/gdrive), `files` 테이블, CDN 주소     |
+| [2026-12 다운스트림이 README를 소유](2026-12-downstream-readme.md)                    | `boilerplate`  | #34 업스트림 merge 때 `README.md`는 다운스트림 쪽 유지(`merge=ours`)                |

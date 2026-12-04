@@ -8,6 +8,7 @@ import type { Container } from './container';
 import type { HttpDeps } from './http/respond';
 import { apiFallbackRoutes } from './routes/api-fallback';
 import { authRoutes } from './routes/auth';
+import { fileCollectionRoutes, fileContentRoute, fileItemRoutes } from './routes/files';
 import { livenessRoute, readinessRoute, type AppState } from './routes/health';
 import { sitemapRoute } from './routes/sitemap';
 import type { WorkerSocketData } from './testbed/external/workers';
@@ -30,6 +31,8 @@ export function buildApp(container: Container, state: AppState, testbed: Testbed
     routes: {
       '/api/health/live': livenessRoute(),
       '/api/health/ready': readinessRoute(container, state),
+      '/api/files': fileCollectionRoutes(container, deps),
+      '/api/files/:id': fileItemRoutes(container, deps),
       ...(container.config.authDriver === 'oidc' ? authRoutes(container, deps) : {}),
       /** Unknown API paths/methods → JSON 404, never the SPA's index.html. */
       '/api/*': apiFallbackRoutes(deps),
@@ -40,6 +43,8 @@ export function buildApp(container: Container, state: AppState, testbed: Testbed
        */
       '/sitemap.json': sitemapRoute(deps),
       ...testbedRoutes(testbed, deps),
+      /** Uploaded files' bytes — the origin a CDN pulls from (routes/files.ts). */
+      '/files/:name': fileContentRoute(container, deps),
     },
 
     websocket: {

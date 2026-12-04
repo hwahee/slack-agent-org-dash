@@ -272,7 +272,9 @@ export const en = {
 
   'error.validation': 'The request contains invalid data.',
   'error.unauthorized': 'Please sign in to continue.',
+  'error.forbidden': 'You are not allowed to do this.',
   'error.notFound': 'The requested resource was not found.',
+  'error.payloadTooLarge': 'The file is too large.',
   'error.internal': 'An unexpected error occurred. Please try again.',
   'error.versionMismatch':
     'A new version of the application has been deployed. The page will reload.',

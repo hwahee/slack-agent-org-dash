@@ -19,18 +19,21 @@
 
 ## 1. 이미 적용됐는지 확인
 
-| 확인                                                                                                                                       | 적용됨의 의미                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
-| `git grep -n -i -E 'todo-service\|todos-page\|chat-gateway\|chat-service\|home-chat\|chat-room\|presence' -- src scripts` 결과가 비어 있음 | 데모 코드와 그 참조가 없음         |
-| 아래 "지운 경로 확인" 명령이 아무것도 출력하지 않음                                                                                        | 지운 경로가 하나도 되살아나지 않음 |
-| `grep -n "testbed.placeholder" src/client/testing/testids.ts`                                                                              | `/`가 빈 자리 페이지임             |
+| 확인                                                                                                                                       | 적용됨의 의미                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `git grep -n -i -E 'todo-service\|todos-page\|chat-gateway\|chat-service\|home-chat\|chat-room\|presence' -- src scripts` 결과가 비어 있음 | 데모 코드와 그 참조가 없음                                  |
+| 아래 "지운 경로 확인" 명령이 아무것도 출력하지 않음                                                                                        | 지운 경로가 하나도 되살아나지 않음                          |
+| `grep -n "testbed.dashboard" src/client/testing/testids.ts`                                                                                | `/`가 테스트베드 대시보드임(M7에서 빈 자리 페이지를 대신함) |
 
 지운 경로 확인:
 
 ```sh
 for p in \
-  src/client/chat src/server/presence src/server/realtime src/server/repositories src/server/services \
+  src/client/chat src/server/presence src/server/realtime \
+  src/server/repositories/memory.test.ts src/server/services/todo-service.ts src/server/services/todo-service.test.ts \
+  src/server/services/chat-service.ts src/server/services/chat-service.test.ts \
   src/client/pages/home-chat.tsx src/client/pages/home-page.tsx src/client/pages/todos-page.tsx \
+  src/client/pages/upload-demo.tsx \
   src/server/routes/chat.ts src/server/routes/todos.ts src/server/http/chat.integration.test.ts \
   src/shared/domain/chat.ts src/shared/domain/chat.test.ts src/shared/domain/home-chat.ts \
   src/shared/domain/todo.ts src/shared/domain/todo.test.ts \
@@ -43,49 +46,55 @@ done
 
 폴더째 지운 것(안의 파일 전부):
 
-| 경로                       | 무엇이었나                                                       |
-| -------------------------- | ---------------------------------------------------------------- |
-| `src/client/chat/`         | 채팅 클라이언트 코어(소켓, 방 상태, 훅, 게스트 id)와 그 테스트   |
-| `src/server/presence/`     | 채팅 접속자 목록 저장소(memory/redis)와 그 테스트                |
-| `src/server/realtime/`     | 채팅 WebSocket 게이트웨이(`/ws/chat`)와 그 테스트                |
-| `src/server/repositories/` | Todos·채팅·감사 로그 리포지토리(계약, memory, postgres)와 테스트 |
-| `src/server/services/`     | `TodoService`, `ChatService`와 그 테스트                         |
+| 경로                   | 무엇이었나                                                     |
+| ---------------------- | -------------------------------------------------------------- |
+| `src/client/chat/`     | 채팅 클라이언트 코어(소켓, 방 상태, 훅, 게스트 id)와 그 테스트 |
+| `src/server/presence/` | 채팅 접속자 목록 저장소(memory/redis)와 그 테스트              |
+| `src/server/realtime/` | 채팅 WebSocket 게이트웨이(`/ws/chat`)와 그 테스트              |
 
 파일 단위로 지운 것:
 
-| 경로                                        | 무엇이었나                                    |
-| ------------------------------------------- | --------------------------------------------- |
-| `src/client/pages/home-chat.tsx`            | 홈의 채팅 상자                                |
-| `src/client/pages/home-page.tsx`            | 홈(Todos + 채팅). `/`는 빈 자리 페이지로 바뀜 |
-| `src/client/pages/todos-page.tsx`           | Todos 화면                                    |
-| `src/server/routes/chat.ts`                 | `/api/chat/rooms/:roomId/messages`            |
-| `src/server/routes/todos.ts`                | `/api/todos`, `/api/todos/:id`                |
-| `src/server/http/chat.integration.test.ts`  | 채팅 HTTP·WebSocket 통합 테스트               |
-| `src/shared/domain/chat.ts`, `chat.test.ts` | 채팅 도메인 타입·검증기                       |
-| `src/shared/domain/home-chat.ts`            | 홈 채팅 방 정의                               |
-| `src/shared/domain/todo.ts`, `todo.test.ts` | Todos 도메인 타입·검증기                      |
-| `scripts/chat-load.ts`                      | 채팅 부하 테스트(`chat:load`)                 |
-| `scripts/seed.ts`                           | Todos 시드(`db:seed`)                         |
+| 경로                                                                     | 무엇이었나                                                  |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `src/client/pages/home-chat.tsx`                                         | 홈의 채팅 상자                                              |
+| `src/client/pages/home-page.tsx`                                         | 홈(Todos + 채팅). `/`는 빈 자리 페이지로 바뀜               |
+| `src/client/pages/todos-page.tsx`                                        | Todos 화면                                                  |
+| `src/server/routes/chat.ts`                                              | `/api/chat/rooms/:roomId/messages`                          |
+| `src/server/routes/todos.ts`                                             | `/api/todos`, `/api/todos/:id`                              |
+| `src/server/http/chat.integration.test.ts`                               | 채팅 HTTP·WebSocket 통합 테스트                             |
+| `src/shared/domain/chat.ts`, `chat.test.ts`                              | 채팅 도메인 타입·검증기                                     |
+| `src/shared/domain/home-chat.ts`                                         | 홈 채팅 방 정의                                             |
+| `src/shared/domain/todo.ts`, `todo.test.ts`                              | Todos 도메인 타입·검증기                                    |
+| `scripts/chat-load.ts`                                                   | 채팅 부하 테스트(`chat:load`)                               |
+| `scripts/seed.ts`                                                        | Todos 시드(`db:seed`)                                       |
+| `src/server/repositories/memory.test.ts`                                 | Todos·채팅·감사 로그 리포지토리 시험                        |
+| `src/server/services/todo-service.ts`, `chat-service.ts`와 각 `.test.ts` | `TodoService`, `ChatService`와 그 테스트                    |
+| `src/client/pages/upload-demo.tsx`                                       | 홈의 업로드 예시(보일러플레이트 #30, 2026-12 머지에서 지움) |
 
 ### 공통 파일에서 뺀 부분
 
 파일은 남기고 데모에 속한 부분만 뺐습니다. 머지 때 이 파일들에서 충돌이 나면 2절을 따릅니다.
 
-| 파일                                        | 뺀 것                                                                            |
-| ------------------------------------------- | -------------------------------------------------------------------------------- |
-| `src/server/app.ts`                         | todos·채팅 라우트, `/ws`·`/ws/chat`, `websocket` 핸들러, `SocketData`            |
-| `src/server/container.ts`                   | 리포지토리, `MemoryStore`, `todoService`, `chatService`, `chatGateway`, presence |
-| `src/server/index.ts`                       | 홈 채팅 방 열기, todos pub/sub → WebSocket 브리지, 채팅 게이트웨이 시작          |
-| `src/server/worker.ts`                      | `todo.created` 잡 핸들러, 채팅 보존 기한 정리                                    |
-| `src/server/pubsub/types.ts`                | `CHANNELS.todosChanged`, `chatMessages`, `chatPresence`                          |
-| `src/server/db/postgres.ts`                 | `createPostgresUnitOfWork`, `sessionSql`(리포지토리 계약에 기대던 것)            |
-| `src/client/app.tsx`                        | `HomePage` → `PlaceholderPage`(`src/client/testbed/placeholder-page.tsx`)        |
-| `src/client/api/endpoints.ts`, `queries.ts` | `todosApi`, `chatApi`, todos 쿼리 훅, `useCaller`(Todos 화면만 썼음)             |
-| `src/client/testing/testids.ts`             | `todos.*`, `home.*` → `testbed.placeholder` 추가                                 |
-| `src/shared/i18n/messages/*.ts`             | `todos.*`, `chat.*` 메시지 → `testbed.placeholder.*` 추가                        |
-| `src/client/styles/main.css`                | Todos·홈 레이아웃·채팅 상자 스타일, kids 스킨의 `.todo-item` 선택자              |
-| `src/server/http/api.integration.test.ts`   | todos 시험. 공통 미들웨어 시험은 남은 경로(`/api/auth/me`, `/api/*`)로 옮김      |
-| `package.json`                              | `chat:load`, `db:seed` 스크립트, `db:setup`의 시드 단계                          |
+| 파일                                        | 뺀 것                                                                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| `src/server/app.ts`                         | todos·채팅 라우트, `/ws`·`/ws/chat`, `websocket` 핸들러, `SocketData`             |
+| `src/server/container.ts`                   | 리포지토리, `MemoryStore`, `todoService`, `chatService`, `chatGateway`, presence  |
+| `src/server/index.ts`                       | 홈 채팅 방 열기, todos pub/sub → WebSocket 브리지, 채팅 게이트웨이 시작           |
+| `src/server/worker.ts`                      | `todo.created` 잡 핸들러, 채팅 보존 기한 정리                                     |
+| `src/server/pubsub/types.ts`                | `CHANNELS.todosChanged`, `chatMessages`, `chatPresence`                           |
+| `src/server/db/postgres.ts`                 | `createPostgresUnitOfWork`, `sessionSql`(리포지토리 계약에 기대던 것)             |
+| `src/client/app.tsx`                        | `HomePage` → `PlaceholderPage`(`src/client/testbed/placeholder-page.tsx`)         |
+| `src/client/api/endpoints.ts`, `queries.ts` | `todosApi`, `chatApi`, todos 쿼리 훅, `useCaller`(Todos 화면만 썼음)              |
+| `src/client/testing/testids.ts`             | `todos.*`, `home.*`, `uploads.*`(업로드 예시) → `testbed.placeholder` 추가        |
+| `src/shared/i18n/messages/*.ts`             | `todos.*`, `chat.*`, `files.*`(업로드 예시) 메시지 → `testbed.placeholder.*` 추가 |
+| `src/client/styles/main.css`                | Todos·홈 레이아웃·채팅 상자·업로드 예시 스타일, kids 스킨의 `.todo-item` 선택자   |
+| `src/server/http/api.integration.test.ts`   | todos 시험. 공통 미들웨어 시험은 남은 경로(`/api/auth/me`, `/api/*`)로 옮김       |
+| `package.json`                              | `chat:load`, `db:seed` 스크립트, `db:setup`의 시드 단계                           |
+
+`src/server/repositories/`와 `src/server/services/`는 처음에 폴더째 지웠지만, 보일러플레이트의 파일 업로드(#30)가
+공통 기능이라 그 부분만 다시 들어왔습니다(2026-12 머지). `repositories/{types,memory,postgres}.ts`에는 파일 저장소만,
+`services/`에는 `file-service.ts`만 있습니다. Todos·채팅·감사 로그 계약(`TodoRepository`, `ChatRoomRepository`,
+`AuditLogRepository`, `UnitOfWork`, `MemoryStore`)은 되살리지 않습니다.
 
 `migrations/`는 그대로 둡니다(Todos·채팅 테이블이 스키마 이력에 남아 있어도 됩니다. 테스트베드는 기본
 `DB_DRIVER=memory`라 DB를 쓰지 않습니다).

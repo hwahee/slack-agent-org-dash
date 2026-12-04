@@ -8,7 +8,7 @@
  * construct services themselves.
  *
  * The container also owns driver selection (postgres vs memory persistence,
- * memory vs redis pub/sub), so swapping infrastructure is invisible to
+ * memory vs redis pub/sub, local vs S3 vs Google Drive file storage), so swapping infrastructure is invisible to
  * services and routes.
  */
 import { createOidcClient, type OidcClient } from './auth/oidc';
@@ -16,12 +16,19 @@ import type { ServerConfig } from './config';
 import { createPostgresDb, type PostgresDb } from './db/postgres';
 import { createLogger, type Logger } from './lib/log';
 import { createPubSub, type PubSub } from './pubsub';
+import { createMemoryFileRepository } from './repositories/memory';
+import { createPostgresFileRepository } from './repositories/postgres';
+import type { FileRepository } from './repositories/types';
+import { FileService } from './services/file-service';
+import { createBlobStore, type BlobStore } from './storage';
 
 export interface Container {
   readonly config: ServerConfig;
   readonly log: Logger;
   /** Signs members in through the member server; only with AUTH_DRIVER=oidc. */
   oidcClient(): OidcClient;
+  /** Uploads: bytes in the blob store (STORAGE_DRIVER), the rest in the database. */
+  fileService(): FileService;
   pubsub(): PubSub;
   /** Health probe: is the persistence layer reachable? */
   dbPing(): Promise<boolean>;
@@ -45,6 +52,7 @@ function lazy<T>(factory: () => T): () => T {
 export interface ContainerOverrides {
   log?: Logger;
   pubsub?: PubSub;
+  blobs?: BlobStore;
 }
 
 export function createContainer(
@@ -61,6 +69,12 @@ export function createContainer(
     return createPostgresDb(config.databaseUrl);
   });
 
+  const fileRepository = lazy<FileRepository>(() =>
+    config.dbDriver === 'postgres'
+      ? createPostgresFileRepository(postgres())
+      : createMemoryFileRepository(),
+  );
+
   const pubsub = lazy<PubSub>(() => overrides.pubsub ?? createPubSub(config));
 
   const oidcClient = lazy<OidcClient>(() => {
@@ -68,10 +82,21 @@ export function createContainer(
     return createOidcClient(config.oidc);
   });
 
+  const fileService = lazy(
+    () =>
+      new FileService({
+        files: fileRepository(),
+        blobs: overrides.blobs ?? createBlobStore(config),
+        config,
+        log,
+      }),
+  );
+
   return {
     config,
     log,
     oidcClient,
+    fileService,
     pubsub,
     async dbPing() {
       if (config.dbDriver === 'memory') return true;

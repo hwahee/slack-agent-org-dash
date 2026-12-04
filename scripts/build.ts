@@ -46,6 +46,11 @@ for (const entrypoint of ['src/server/index.ts', 'scripts/migrate.ts']) {
     // correct without it.
     reactCompiler: true,
     metafile: true,
+    // ssh2 (STORAGE_DRIVER=sftp) loads two optional native addons inside
+    // try/catch and falls back to pure JS without them. The image installs
+    // with --ignore-scripts, so they are never compiled there: left external,
+    // the require fails at run time and ssh2 takes its fallback.
+    external: ['cpu-features', '*.node'],
   });
   if (!result.success) {
     for (const log of result.logs) console.error(log);

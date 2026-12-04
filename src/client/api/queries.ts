@@ -5,9 +5,9 @@
  * it into local state. Cache keys are produced only by the key factories
  * (`authKeys`, …) so invalidation stays consistent.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
-import { authApi, sitemapApi } from './endpoints';
+import { authApi, filesApi, sitemapApi } from './endpoints';
 
 const authKeys = {
   me: ['auth', 'me'] as const,
@@ -19,6 +19,23 @@ const authKeys = {
  */
 export function useMe() {
   return useQuery({ queryKey: authKeys.me, queryFn: () => authApi.me() });
+}
+
+/**
+ * Uploads a file. There is no list of files on the server to invalidate: the
+ * caller keeps the returned `StoredFile` wherever the file belongs (a post's
+ * body, an avatar field).
+ *
+ * @public Nothing in testbed-base uploads yet (the boilerplate's upload demo
+ * was removed); a testbed feature that takes files uses this.
+ */
+export function useUploadFile() {
+  return useMutation({ mutationFn: (file: File) => filesApi.upload(file) });
+}
+
+/** @public See `useUploadFile`. */
+export function useDeleteFile() {
+  return useMutation({ mutationFn: (id: string) => filesApi.remove(id) });
 }
 
 /**

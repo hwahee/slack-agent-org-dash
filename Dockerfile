@@ -15,6 +15,10 @@ FROM oven/bun:1.4.2-slim AS runtime
 WORKDIR /app
 ENV APP_ENV=production
 ENV PORT=40010
+# Uploads in memory, like the default DB_DRIVER=memory: a restart loses them with
+# their rows. A stopgap until each environment's storage is decided
+# (docs/upgrade-guides/2026-11-file-storage.md §3); the runtime does not upload yet.
+ENV STORAGE_DRIVER=memory
 # Data and control planes listen on every interface inside the container.
 ENV TESTBED_BIND_HOST=0.0.0.0
 # The product's data folder, mounted read-only (docs/spec.md §11 M4):

@@ -342,6 +342,7 @@ export const ko: Record<MessageKey, string> = {
   'agent.legend.warn': '끊김·기록 없음',
   'agent.legend.connection': '연결',
   'agent.legend.close': '끊김(에이전트가 알아챔)',
+  'agent.legend.reconnect': '잠든 뒤 새로 연결(에이전트가 옛 연결을 버림)',
   'agent.legend.uncovered': '읽어 둔 기록 범위 밖',
   'agent.legend.catchupPoll': '따라잡기: 10분 폴링',
   'agent.legend.catchupConnected': '따라잡기: 재연결 때',

@@ -351,6 +351,7 @@ export const en = {
   'agent.legend.warn': 'disconnected · absent',
   'agent.legend.connection': 'connection',
   'agent.legend.close': 'closed (the agent noticed)',
+  'agent.legend.reconnect': 'new connection after a sleep (the agent let the old one go)',
   'agent.legend.uncovered': 'outside the records read',
   'agent.legend.catchupPoll': 'catch-up: 10-minute poll',
   'agent.legend.catchupConnected': 'catch-up: on reconnect',

@@ -11,7 +11,7 @@
         "react": "^19.3.0",
         "react-dom": "^19.3.0",
         "react-router": "^8.4.0",
-        "slack-agent-org": "github:hwahee/slack-agent-org#1a2bebadd19950cb83c979d7a2098b12f363c287",
+        "slack-agent-org": "github:hwahee/slack-agent-org#2ffab0f86d95d5376605fcd638269c824cce4e72",
         "zod": "^4.6.5",
       },
       "devDependencies": {
@@ -589,7 +589,7 @@
 
     "side-channel-weakmap": ["side-channel-weakmap@1.0.2", "", { "dependencies": { "call-bound": "^1.0.2", "es-errors": "^1.3.0", "get-intrinsic": "^1.2.5", "object-inspect": "^1.13.3", "side-channel-map": "^1.0.1" } }, "sha512-WPS/HvHQTYnHisLo9McqBHOJk2FkHO/tlpvldyrnem4aeQp4hai3gythswg6p01oSoTl58rcpiFAjF2br2Ak2A=="],
 
-    "slack-agent-org": ["slack-agent-org@github:hwahee/slack-agent-org#1a2beba", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.1", "@slack/web-api": "^8.2.0", "zod": "^4.6.5" } }, "hwahee-slack-agent-org-1a2beba", "sha512-ggjFlxaaxlmHeHAjIOymrxq6R86FXP1zJqYUPI4YIIAWSV+LISdww4i8HVv5cCN5Iu8OdnnQhg8/nYgFuTYDXg=="],
+    "slack-agent-org": ["slack-agent-org@github:hwahee/slack-agent-org#2ffab0f", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.1", "@slack/web-api": "^8.2.0", "zod": "^4.6.5" }, "hasInstallScript": true }, "hwahee-slack-agent-org-2ffab0f", "sha512-W38cIcWlrZ20vdMt9gOOfFlxhlzt+7ZOFmTxMiz9hT8c60z82ny/iJ0rFcGNMR9kRHXjkD0Epc1uAnhcEY1q8g=="],
 
     "smol-toml": ["smol-toml@1.9.0", "", {}, "sha512-hpd+HLON7HdZXqYchMM/+LaTTbdK0AU3NngIJ4KVyWbY9bfQqdL9cD+4yf6dUoU2Ap4VsU0JkQi6FxAI1B2mXQ=="],
 

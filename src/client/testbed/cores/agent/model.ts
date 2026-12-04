@@ -34,8 +34,11 @@ export interface Timeline {
   to: number;
   /** Health over time; before the first known change: none. */
   health: Segment<HealthState>[];
-  /** One bar per connection (`socket.hello` → `socket.closed`, or still open). */
-  connections: Segment<{ conn: number; closed: boolean; code?: number }>[];
+  /**
+   * One bar per connection (`socket.hello` → `socket.closed`, or still open).
+   * `dropped`: this side let it go and opened a new one (`socket.reconnect-requested`).
+   */
+  connections: Segment<{ conn: number; closed: boolean; code?: number; dropped?: boolean }>[];
   /** The agent froze (`clock.gap`): most likely the Mac slept. */
   gaps: Segment<number>[];
   messages: MessageDot[];
@@ -113,6 +116,7 @@ export function buildTimeline(
     coveredFrom: null,
   };
   const open = new Map<number, number>(); // conn → since
+  const dropped = new Set<number>(); // let go by this side: a late close adds nothing
   let health: { since: number; state: HealthState } | null = null;
 
   for (const { event, t } of sorted) {
@@ -130,8 +134,23 @@ export function buildTimeline(
       case 'agent.socket.hello':
         open.set(p.conn as number, t);
         break;
+      case 'agent.socket.reconnect-requested': {
+        const conn = p.conn as number;
+        dropped.add(conn);
+        const since = open.get(conn);
+        open.delete(conn);
+        if (since !== undefined) {
+          line.connections.push({
+            from: since,
+            to: t,
+            value: { conn, closed: true, dropped: true },
+          });
+        }
+        break;
+      }
       case 'agent.socket.closed': {
         const conn = p.conn as number;
+        if (dropped.has(conn)) break;
         const since = open.get(conn) ?? t - (p.livedMs as number);
         open.delete(conn);
         line.connections.push({

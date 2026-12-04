@@ -66,6 +66,11 @@ function view<K extends DiagKind>(kind: K, r: Fields<K>): RecordView {
       const f = r as Fields<'socket.disconnect-requested'>;
       return { level: 'info', summary: `Slack이 재연결 요청 #${f.conn} (${f.reason ?? '?'})` };
     }
+    case 'socket.reconnect-requested': {
+      const f = r as Fields<'socket.reconnect-requested'>;
+      const why = f.reason === 'sleep' ? '잠든 뒤' : f.reason;
+      return { level: 'warn', summary: `소켓을 버리고 새로 엶 #${f.conn} (${why})` };
+    }
     case 'socket.error': {
       const f = r as Fields<'socket.error'>;
       return { level: 'warn', summary: `소켓 오류 #${f.conn}: ${f.message}` };

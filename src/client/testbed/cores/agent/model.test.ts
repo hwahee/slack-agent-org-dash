@@ -142,6 +142,22 @@ describe('agent timeline model', () => {
     expect(buildTimeline(events, T0, T0 + 60 * 60_000).connections).toHaveLength(1);
   });
 
+  test('a connection let go after a sleep ends there; its late close adds nothing', () => {
+    const events = [
+      event('agent.socket.hello', { t: at(2), conn: 1 }),
+      event('agent.socket.reconnect-requested', { t: at(40), conn: 1, reason: 'sleep' }),
+      event('agent.socket.hello', { t: at(40), conn: 2 }),
+      event('agent.socket.closed', { t: at(45), conn: 1, code: 1006, livedMs: 43 * 60_000 }),
+    ];
+    const line = buildTimeline(events, T0, T0 + 60 * 60_000);
+    expect(
+      line.connections.map((bar) => [bar.value.conn, bar.value.dropped ?? false, bar.to]),
+    ).toEqual([
+      [1, true, T0 + 40 * 60_000],
+      [2, false, T0 + 60 * 60_000],
+    ]);
+  });
+
   test('outside the period: left out', () => {
     const events = [
       event('agent.message.observed', { t: at(-5), path: 'socket', delayMs: 1, outcome: 'queued' }),

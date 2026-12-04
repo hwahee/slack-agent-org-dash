@@ -120,7 +120,9 @@ export function AgentTimeline({
               </rect>
               {bar.value.closed && (
                 <line
-                  className="agent-timeline__close"
+                  className={
+                    bar.value.dropped ? 'agent-timeline__reconnect' : 'agent-timeline__close'
+                  }
                   x1={x(bar.to)}
                   x2={x(bar.to)}
                   y1={LANE.connections - 4}
@@ -201,6 +203,9 @@ export function AgentTimeline({
         </li>
         <li>
           <span className="agent-swatch agent-swatch--close" /> {t('agent.legend.close')}
+        </li>
+        <li>
+          <span className="agent-swatch agent-swatch--reconnect" /> {t('agent.legend.reconnect')}
         </li>
         <li>
           <span className="agent-legend agent-legend--socket" /> {t('agent.timeline.socketMsg')}

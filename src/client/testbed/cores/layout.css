@@ -362,6 +362,10 @@
   stroke: var(--color-danger);
   stroke-width: 2;
 }
+.agent-timeline__reconnect {
+  stroke: var(--color-success);
+  stroke-width: 3;
+}
 .agent-timeline__catchup {
   stroke: var(--color-text);
   stroke-width: 1.5;
@@ -527,6 +531,11 @@
   width: 2px;
   height: 0.9rem;
   background: var(--color-danger);
+}
+.agent-swatch--reconnect {
+  width: 3px;
+  height: 0.9rem;
+  background: var(--color-success);
 }
 .agent-swatch--tick-poll {
   width: 0;
